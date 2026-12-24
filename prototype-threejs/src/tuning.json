@@ -1,0 +1,10 @@
+{
+  "m_BallMass": 1, "m_BallMassPower": 1.6, "m_GrowPerUnit": 0.02, "m_BallMaxRadius": 1.35, "m_RollDragDry": 0.55, "m_RollDragWet": 2.2, "m_BallBounce": 0.18,
+  "m_CrabSpeed": 5.4, "m_PushForce": 68, "m_JumpSpeed": 7.6, "m_SteerAssist": 0.85, "m_RideForce": 48, "m_Balance": 6, "m_RideWobble": 2.2, "m_KnockSpeed": 3.2,
+  "m_Gravity": 15,
+  "m_CamDistance": 9.5,
+  "m_CamPitch": 0.46,
+  "m_CamShake": 0.5, "m_CarryRadius": 0.56,
+  "m_CalmSeconds": 120, "m_DrawSeconds": 30, "m_SurgeSeconds": 30, "m_AfterSeconds": 60, "m_WaveSmall": 0.7, "m_WaveMedium": 1.0, "m_WaveBig": 1.45,
+  "m_WallStrength": 0.92, "m_DrySeconds": 40, "m_DigSeconds": 0.9, "m_TunnelRange": 7
+}

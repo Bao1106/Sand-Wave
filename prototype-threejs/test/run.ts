@@ -1,0 +1,16 @@
+import { World, STEP } from '../src/rules/world.ts'; import { RapierPhysics } from '../src/physics/rapier.ts'; import { T } from '../src/tuning.ts';
+const phys = await RapierPhysics.create();
+class W2 extends World { log: Record<string, number> = {}; }
+const mk = (empty = true) => { const w = new W2(phys); w.reset(empty); return w; };
+const run = (w: W2, s: number, f?: (t: number) => void) => { for (let i = 0; i < s * 50; i++) { f && f(i * STEP); for (const e of w.step(STEP + 1e-9)) w.log[e.type] = (w.log[e.type] || 0) + 1; } };
+const F = (v: number) => v.toFixed(2);
+const put = (w: W2, x: number, z: number) => { const c = w.crabs[0]; c.x = x; c.z = z; c.y = w.terrain.height(x, z) + .43; return c; };
+{ const w = mk(false); run(w, 5); console.log('đứng yên 5s', w.balls.map(b => F(b.speed) + '@' + F(b.y - b.r - w.terrain.height(b.x, b.z)) + (b.asleep ? 'z' : '')).join(' '), JSON.stringify(w.log), 'cua', F(w.crabs[0].speed)); }
+for (const r of [.3, .5, 1, 1.3]) { const w = mk(), c = put(w, -3, 1), b = w.addBall(-3, 1 - r - .5, r), z0 = b.z; let t3 = 0; c.input.z = -1; run(w, 1.6, t => { if (!t3 && b.speed > 3) t3 = t; }); console.log('đẩy r', r, 'v', F(b.speed), '3u/s lúc', F(t3), 'đi', F(z0 - b.z), 'lệch', F(b.x + 3), 'r', F(b.r), c.state, !!c.pushing); }
+{ const w = mk(), c = put(w, -4, 3), b = w.addBall(-4, 2, .5); c.input.z = -1; run(w, 1.2); c.input.z = 0; c.input.x = 1; run(w, 1); console.log('rẽ phải v', F(b.vx), F(b.vz), !!c.pushing); }
+for (const r of [.3, .6, 1]) { const w = mk(), b = w.addBall(-8, 10.5, r); b.asleep = b.parked = false; b.vz = -.6; let mv = 0, air = 0; run(w, 9, () => { mv = Math.max(mv, b.speed); air = Math.max(air, b.y - b.r - w.terrain.height(b.x, b.z)); }); console.log('thả dốc r', r, 'vmax', F(mv), 'bay', F(air), 'tại', F(b.x), F(b.z), 'r', F(b.r), 'v', F(b.speed), JSON.stringify(w.log)); }
+for (const r of [.5, .8, 1, 1.3]) { T.m_GrowPerUnit = 0; const w = mk(), c = put(w, -8.5, 0), b = w.addBall(-8.5, 1.6, r); c.input.z = 1; run(w, 7); console.log('lên cồn r', r, 'z', F(b.z), 'cao', F(b.y - r)); T.m_GrowPerUnit = .02; }
+for (const r of [.5, .7, 1, 1.3]) for (const D of [.5, 1.4]) { const w = mk(), c = put(w, -3, 6), b = w.addBall(-3, 6 - r - D, r); c.input.z = -1; run(w, .06); c.input.jump = true; run(w, .9); const m = !!c.ride; let t = 0; run(w, 5, () => { if (c.ride) t += STEP; }); console.log('trèo r', r, D, m, 'giữ', F(t), 'v', F(b.speed), JSON.stringify(w.log)); }
+{ const w = mk(), c = put(w, -8, 2.5), b = w.addBall(-8, 8, 1); b.asleep = b.parked = false; b.vz = -5; const s = new Set(); run(w, 6, () => s.add(c.state)); console.log('bị đâm', [...s], JSON.stringify(w.log)); }
+{ const w = mk(); w.addBall(-8.5, 9.9, 1); const c = put(w, -8.5, 11.8); let t = 0, mv = 0; run(w, .2); c.input.z = -1; c.input.jump = true; run(w, 6, (q) => { if (c.ride) { t += STEP; mv = Math.max(mv, c.ride.speed); } }); console.log('cưỡi xuống dốc: giữ', F(t), 'vmax', F(mv), JSON.stringify(w.log)); }
+{ const w = mk(); for (let i = 0; i < 60; i++) { const b = w.addBall(-10 + (i % 10) * 2, -2 + (i / 10 | 0) * 2.2, .5); b.asleep = b.parked = false; } const t = performance.now(); run(w, 10); console.log('60 viên: ms mỗi bước', F((performance.now() - t) / 500)); }

@@ -1,0 +1,28 @@
+// Số chỉnh cảm giác nằm hết trong tuning.json (tên trùng tên trường bên Unity).
+// Đây chỉ là tên hiện ra và khoảng kéo cho bảng chỉnh.
+import data from './tuning.json' with { type: 'json' };
+export type Key = keyof typeof data;
+export const DEFAULTS: Readonly<Record<Key, number>> = { ...data };
+export const T: Record<Key, number> = { ...data };
+type Row = [Key, string, number, number, number];
+export const GROUPS: [string, Row[]][] = [
+  ['Viên cát', [
+    ['m_BallMass', 'Độ nặng', 0.3, 3, 0.05], ['m_BallMassPower', 'To thì nặng nhanh cỡ nào', 0.8, 3, 0.05],
+    ['m_GrowPerUnit', 'Tốc độ to ra', 0, 0.08, 0.001], ['m_BallMaxRadius', 'Bán kính lớn nhất', 0.6, 2.2, 0.05],
+    ['m_RollDragDry', 'Cản lăn trên cát khô', 0, 4, 0.05], ['m_RollDragWet', 'Cản lăn trên cát ướt', 0, 8, 0.1], ['m_BallBounce', 'Độ nảy', 0, 0.8, 0.01],
+  ]],
+  ['Cua', [
+    ['m_CrabSpeed', 'Tốc độ chạy', 2, 10, 0.1], ['m_PushForce', 'Lực đẩy', 10, 160, 1], ['m_JumpSpeed', 'Sức nhảy', 4, 12, 0.1],
+    ['m_SteerAssist', 'Trợ lái khi đẩy', 0, 1.6, 0.05], ['m_RideForce', 'Lực đạp khi đứng trên viên', 0, 80, 1],
+    ['m_Balance', 'Chân bám trên viên', 2, 40, 0.5], ['m_RideWobble', 'Độ chao khi đứng trên viên', 0, 4, 0.1], ['m_KnockSpeed', 'Viên nhanh cỡ nào thì cua ngã', 1, 10, 0.1],
+  ]],
+  ['Sóng và tường', [
+    ['m_CalmSeconds', 'Quãng êm, giây', 10, 300, 5], ['m_DrawSeconds', 'Biển rút, giây', 5, 60, 1], ['m_AfterSeconds', 'Dư âm, giây', 5, 120, 5],
+    ['m_WaveSmall', 'Sóng nhỏ cao', 0.2, 2, 0.05], ['m_WaveMedium', 'Sóng vừa cao', 0.2, 2.5, 0.05], ['m_WaveBig', 'Sóng to cao', 0.2, 3, 0.05],
+    ['m_WallStrength', 'Sức chịu của tường', 0.2, 3, 0.05], ['m_DrySeconds', 'Cát ướt khô sau, giây', 10, 120, 5],
+  ]],
+  ['Hang', [['m_DigSeconds', 'Giữ nút đào bao lâu, giây', 0.2, 2, 0.1], ['m_TunnelRange', 'Hai hang nối nhau trong khoảng', 3, 15, 0.5], ['m_CarryRadius', 'Viên to cỡ nào thì hết bê được', 0.3, 0.9, 0.02]]],
+  ['Bãi và máy quay', [
+    ['m_Gravity', 'Trọng lực', 5, 30, 0.5], ['m_CamDistance', 'Khoảng cách máy quay', 5, 20, 0.5], ['m_CamPitch', 'Độ cao góc nhìn', 0.15, 1.2, 0.02], ['m_CamShake', 'Rung khi va mạnh', 0, 2, 0.05],
+  ]],
+];

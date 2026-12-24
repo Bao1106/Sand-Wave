@@ -1,38 +1,58 @@
-# Trà Mưa (Rain Tea Stall)
+# Sand & Wave (tên tạm)
 
-Game 2D narrative ấm cúng: một đêm mưa ở quán trà nhỏ trong hẻm Sài Gòn, 8 vị khách lần lượt ghé (22:15 → 04:45).
-Với mỗi khách: nghe manh mối, pha trà, xem phản ứng, chọn cách đáp (Lắng nghe / Hỏi / An ủi), khách mở lòng nhiều hay ít, rồi rời đi và một cụm đèn trên tấm bạt bật sáng.
+Game 3D thư giãn trên web: bạn là một con dã tràng tí hon, lăn những viên cát to hơn mình, đào hang và xếp tường đón sóng, một mình hoặc với bạn bè.
 
-- Engine: Unity **6000.3.7f1**, URP 17.3, Input System
-- Nền tảng: WebGL (itch.io)
-- Ngôn ngữ: Tiếng Việt / English
-- Phiên bản: 0.1.0
+Không điểm, không thua, không đếm ngược. Sóng chỉ đổi chỗ viên cát, không lấy mất.
+
+- **Nền tảng:** web, đăng trên itch.io
+- **Người chơi:** chơi đơn không cần mạng, hoặc cùng bạn bè
+- **Bản thử:** three.js, Rapier 3D, TypeScript, Vite
+- **Bản đầy đủ:** Unity
 
 ## Trạng thái
 
-- Project Unity mới khởi tạo (template URP), chưa có code gameplay.
-- Art, UI kit, FX và dữ liệu thoại/chấm điểm cho khách 1 đã xong (ở thư mục art riêng).
-- Mốc đầu tiên: vertical slice khách 1, từ lúc đến tới interlude, chơi được trên WebGL.
+- **Bản thử three.js chơi được:** lăn, cưỡi, ném, đào hang, xếp tường, sóng theo nhịp, hai người chung một bàn phím.
+- **Đang làm dở:** phản hồi khi bấm phím E. `test/grab.ts` viết trước cho phần này, nên `npm test` chưa qua hết.
+- **Chưa có người thật chơi thử**, nên chưa biết lăn cát có vui không.
+- **Chưa bắt đầu:** bản Unity và chơi qua mạng. Thư viện mạng chưa chốt.
+
+## Chạy bản thử
+
+Cần Node 22 trở lên, một máy có bàn phím và chuột.
+
+```
+cd prototype-threejs
+npm install
+npm run dev
+```
+
+Mở địa chỉ hiện ra trong terminal.
+
+- `npm test`: chạy thử luật chơi và vật lý, không cần trình duyệt.
+- `npm run build`: ra thư mục `dist/`. Nén nội dung bên trong là đăng được lên itch.io.
+
+## Cách chơi
+
+- **WASD:** đi. Đi vào viên cát là đẩy.
+- **Space:** nhảy, trèo lên viên cát.
+- **E hoặc bấm chuột:** nhặt. Đang chạy thì ném, đứng yên thì đặt xuống.
+- **Giữ F:** đào hang. Hai hang gần nhau thì chui qua được.
+- **Q:** chào. **Giữ C:** nằm nghỉ.
+- **Kéo chuột, lăn chuột:** xoay và phóng góc nhìn.
+
+Bấm "Thêm cua thứ hai" để chơi hai người. Cua thứ hai dùng phím mũi tên để đi, Shift phải để nhảy, Enter để nhặt và ném, giữ Ctrl phải để đào, `/` để chào, giữ `.` để nằm nghỉ.
 
 ## Thư mục
 
-| Đường dẫn | Nội dung |
-|---|---|
-| `Assets/1.Assets/` | Art, font, dữ liệu CSV (copy từ thư mục art) |
-| `Assets/2.Scripts/` | Code C# |
-| `Assets/3.Scenes/` | Scene |
-| `Assets/Settings/` | URP, Input System actions |
-| `Packages/`, `ProjectSettings/` | Cấu hình package và project |
-| `G:\Unity\Cozy_TeaRains_Art` | Art, tài liệu thiết kế, dữ liệu CSV (nguồn gốc, copy vào `Assets/1.Assets/`) |
+- [`docs/`](docs/): tài liệu thiết kế. `docs/lich-su/` là các hướng đã xem trước đó.
+- [`prototype-threejs/`](prototype-threejs/): bản thử và kết quả năm lượt chơi máy.
+- [`sand-wave-rules/`](sand-wave-rules/): luật sóng và tường viết riêng, để kiểm số trong Node.
 
-Tài liệu thiết kế chính: `Cozy_TeaRains_Art/TraMua_TongKet_ThietKe.md`. Hướng dẫn import asset và kiến trúc code: [CLAUDE.md](CLAUDE.md).
+## Đọc gì trước
 
-## Mở project
+1. [Quyết định](docs/03-quyet-dinh.md): điều đã chốt, đã bác và còn chờ.
+2. [Thiết kế gameplay](docs/01-thiet-ke-gameplay.md): luật chơi và danh sách việc trong Unity.
+3. [Thiết kế kỹ thuật](docs/02-thiet-ke-ky-thuat.md): dữ liệu, thuật toán, kiến trúc, cách chuyển sang Unity.
+4. [Bản thử](prototype-threejs/README.md) và [tổng hợp chơi thử](prototype-threejs/playtest/tong-hop.md).
 
-1. Cài Unity 6000.3.7f1 qua Unity Hub.
-2. Unity Hub → Add → chọn thư mục này.
-3. Mở `Assets/3.Scenes/SampleScene.unity`.
-
-## Build WebGL
-
-File → Build Profiles → Web → Build.
+Quy ước code và luật thiết kế nằm trong [CLAUDE.md](CLAUDE.md).
