@@ -224,7 +224,7 @@ export class World {
   // ---------- Cua ----------
   private control(c: Crab, h: number) {
     const i = c.input; let mx = i.x, mz = i.z; let l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; l = 1; }
-    c.timer -= h; c.coyote -= h; c.jumpBuf -= h; c.waveT -= h; c.grace -= h; c.remount -= h;
+    c.timer -= h; c.coyote -= h; c.jumpBuf -= h; c.waveT -= h; c.grace -= h; c.remount -= h; c.snapT -= h; c.heaveT -= h; if (c.heaveT <= 0 || c.state !== 'di') c.heave = null;
     if (i.jump) { c.jumpBuf = 0.12; i.jump = false; }
     if (c.state === 'chui') { i.grab = i.wave = false; c.jumpBuf = 0; if (i.x || i.z) { const q = Math.hypot(i.x, i.z); c.dirX = i.x / q; c.dirZ = i.z / q; } c.pushing = null; return; }
     if (c.state !== 'di') {
@@ -339,16 +339,26 @@ export class World {
     c.x = b.x + c.ox * k; c.y = b.y + y * k; c.z = b.z + c.oz * k; c.vx = b.vx; c.vy = b.vy; c.vz = b.vz; c.grounded = true;
   }
 
+  // Món mà bấm nhặt lúc này sẽ trúng. ok = false là với tới nhưng không nhấc nổi. Phần hình dùng chung để sáng viền.
+  reach(c: Crab): { b: Body; ok: boolean } | null {
+    if (c.state !== 'di' || c.carry || c.ride) return null;
+    let best: Body | null = null, ok = false, bd = 0.9;
+    for (const b of this.balls) {
+      if (b.held) continue; const d = Math.hypot(b.x - c.x - c.dirX * 0.3, (b.y - c.y) * 0.7, b.z - c.z - c.dirZ * 0.3) - b.r; if (d >= 0.9) continue;
+      const can = (b.r <= T.m_CarryRadius || !!b.toy) && !this.balls.some((o) => o.supA === b || o.supB === b);   // viên đang đỡ viên khác thì không nhấc được
+      if (can === ok ? d < bd : can) { best = b; ok = can; bd = d; }
+    }
+    return best && { b: best, ok };
+  }
   private grab(c: Crab) {
     if (c.carry) { if (Math.hypot(c.input.x, c.input.z) < 0.1 && c.grounded) this.place(c); else this.drop(c, c.carry.r > 0.42 && !c.carry.toy ? 0.72 : 1); return; }
-    if (c.ride) return;
-    let best: Body | null = null, bd = 0.9;
-    for (const b of this.balls) {
-      if (b.held || (b.r > T.m_CarryRadius && !b.toy) || this.balls.some((o) => o.supA === b || o.supB === b)) continue;   // viên đang đỡ viên khác thì không nhấc được
-      const d = Math.hypot(b.x - c.x - c.dirX * 0.3, (b.y - c.y) * 0.7, b.z - c.z - c.dirZ * 0.3) - b.r; if (d < bd) { bd = d; best = b; }
+    const hit = this.reach(c);
+    if (!hit?.ok) {
+      if (c.heaveT > 0 || c.snapT > 0) return;   // bấm dồn thì không diễn lại từ đầu
+      if (hit) { c.heave = hit.b; c.heaveT = T.m_HeaveSeconds; this.emit('heavy', c); } else { c.snapT = T.m_SnapSeconds; this.emit('snap', c); }
+      return;
     }
-    if (!best) { this.emit('miss', c); return; }
-    best.held = true; this.unpark(best); this.phys.enable(best, false); c.carry = best; this.emit('grab', c);
+    const best = hit.b; c.snapT = c.heaveT = 0; c.heave = null; best.held = true; this.unpark(best); this.phys.enable(best, false); c.carry = best; this.emit('grab', c);
   }
   private carrying(c: Crab) { const b = c.carry!; b.x = c.x; b.y = c.y + c.r + b.r + 0.3; b.z = c.z; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; }
   // Đang đứng yên mà thả thì đặt nhẹ xuống trước mặt. Viên ướt sẽ hít vào chỗ trống gần đó.

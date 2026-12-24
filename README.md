@@ -12,7 +12,7 @@ Không điểm, không thua, không đếm ngược. Sóng chỉ đổi chỗ vi
 ## Trạng thái
 
 - **Bản thử three.js chơi được:** lăn, cưỡi, ném, đào hang, xếp tường, sóng theo nhịp, hai người chung một bàn phím.
-- **Đang làm dở:** phản hồi khi bấm phím E. `test/grab.ts` viết trước cho phần này, nên `npm test` chưa qua hết.
+- **Phím E có phản hồi:** món sắp nhặt được viền sáng, bấm hụt thì cua kẹp vào không khí, món quá nặng thì cua gồng lên.
 - **Chưa có người thật chơi thử**, nên chưa biết lăn cát có vui không.
 - **Chưa bắt đầu:** bản Unity và chơi qua mạng. Thư viện mạng chưa chốt.
 

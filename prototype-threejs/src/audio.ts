@@ -55,6 +55,8 @@ export class Sound {
         case 'flat': this.tone('square', 220, 60, 0.2, 0.09); this.burst(500, 0.25, 0.4); break;
         case 'pop': this.tone('sine', 180, 900, 0.22, 0.25); break;
         case 'grab': this.tone('triangle', 420, 560, 0.08, 0.1); break;
+        case 'snap': this.tone('square', 1500, 900, 0.03, 0.05 * near); this.tone('square', 1700, 1000, 0.03, 0.05 * near, 0.2); break;
+        case 'heavy': this.tone('triangle', 150, 200, 0.4, 0.2 * near); this.tone('sawtooth', 88, 104, 0.5, 0.05 * near, 0.05); break;
         case 'throw': this.burst(1500, 0.16, 0.13, 'bandpass'); this.tone('triangle', 700, 420, 0.12, 0.06); break;
         case 'wave': this.tone('triangle', 620, 700, 0.12, 0.13); this.tone('triangle', 830, 960, 0.2, 0.13, 0.14); break;
         case 'eek': this.tone('triangle', 1250, 1700, 0.1, 0.06 * near); break;

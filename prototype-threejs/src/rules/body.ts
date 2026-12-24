@@ -27,6 +27,7 @@ export class Crab extends Body {
   pushing: Body | null = null; pnx = 0; pnz = 0; pf = 0; pgap = 0;
   ride: Body | null = null; ox = 0; oz = 0; ovx = 0; ovz = 0; lvx = 0; lvz = 0; remount = 0;
   carry: Body | null = null; coyote = 0; jumpBuf = 0; waveT = 0; idle = 0; rest = false; digT = 0; dug = false; exit: Hole | null = null; bumps = 0; pitT = 0; on: Body | null = null;
+  snapT = 0; heaveT = 0; heave: Body | null = null;   // bấm nhặt mà không được: kẹp hụt, hoặc gồng với món quá nặng
   constructor(x: number, y: number, z: number) { super('crab', x, y, z, CRAB_R); }
 }
 export interface Baby { x: number; y: number; z: number; hx: number; hz: number; size: number; vx: number; vy: number; vz: number; hop: number; look: number; cheer: number; seed: number }

@@ -10,12 +10,18 @@ import type { Body, Crab, GameEvent } from '../rules/body.ts';
 const MAXB = 80, MAXP = 260;
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
 interface Bit { l: number; L: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; c: number }
+// Viền sáng quanh món sắp nhặt: vẽ mặt sau của chính món đó, nở ra một chút, dày đều trên màn hình.
+const rimMat = (c: number) => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(c) } },
+  vertexShader: 'void main(){vec4 p=modelViewMatrix*vec4(position,1.);p.xyz-=normalize(normalMatrix*normal)*p.z*.006;gl_Position=projectionMatrix*p;}',
+  fragmentShader: `uniform vec3 c;void main(){gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+    }` });
 const phong = (c: number, o: THREE.MeshPhongMaterialParameters = {}) => new THREE.MeshPhongMaterial({ color: c, shininess: 20, specular: 0x222222, ...o });
 
 export class View {
   r: THREE.WebGLRenderer; w: World; scene: THREE.Scene; cam: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; focus: THREE.Vector3;
   low = false; time = 0; shake = 0; yaw = 0; pitch = 0; zoom = 1; dist = 9; private lx = 0; private lz = 0; private lift = 0; private low2 = 0; private decor: [THREE.Object3D, number][] = []; private duck = 0; private pail: THREE.Material[] = []; private clear = 1;
-  crabs: CrabModel[]; babies: CrabModel[]; skyMesh!: THREE.Mesh; clouds!: THREE.Group; marksTex!: THREE.DataTexture; private seaGeo!: THREE.BufferGeometry; private ver = 0; private dug: { x: number; z: number }[] = []; private toys = new Map<Body, THREE.Object3D>(); private raftMesh!: THREE.Object3D; private ghost!: THREE.Mesh; groundMesh!: THREE.Mesh; seaU!: Record<string, THREE.IUniform>; bm!: THREE.InstancedMesh; pm!: THREE.InstancedMesh; ps: Bit[] = []; pi = 0;
+  crabs: CrabModel[]; babies: CrabModel[]; skyMesh!: THREE.Mesh; clouds!: THREE.Group; marksTex!: THREE.DataTexture; private seaGeo!: THREE.BufferGeometry; private ver = 0; private dug: { x: number; z: number }[] = []; private toys = new Map<Body, THREE.Object3D>(); private raftMesh!: THREE.Object3D; private ghost!: THREE.Mesh; private rims: THREE.Mesh[] = []; groundMesh!: THREE.Mesh; seaU!: Record<string, THREE.IUniform>; bm!: THREE.InstancedMesh; pm!: THREE.InstancedMesh; ps: Bit[] = []; pi = 0;
   constructor(renderer: THREE.WebGLRenderer, world: World, low = false) {
     this.r = renderer; this.w = world; this.low = low;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -169,7 +175,7 @@ export class View {
     if (kind === 'bong') { const s = new THREE.SphereGeometry(1, 36, 18), p = s.attributes.position, c = new Float32Array(p.count * 3); const cs = [0xff6b6b, 0xffffff, 0xffd34d, 0xffffff, 0x4db8e8, 0xffffff]; const ix = s.toNonIndexed(), q = ix.attributes.position, cc = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i += 3) { const mx = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / 3, mz = (q.getZ(i) + q.getZ(i + 1) + q.getZ(i + 2)) / 3, my = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3; C.set(Math.abs(my) > 0.95 ? 0xffffff : cs[Math.floor((Math.atan2(mz, mx) / 6.2832 + 0.5) * 6 + 1e-4) % 6]); for (let k = 0; k < 3; k++) cc.set([C.r, C.g, C.b], (i + k) * 3); } void c; ix.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.add(new THREE.Mesh(ix, phong(0xffffff, { vertexColors: true, shininess: 70, specular: 0x666666 }))); }
     else { const y = phong(0xffd633, { shininess: 60 }), s = new THREE.SphereGeometry(1, 20, 14), add = (m: THREE.Material, sx: number, sy: number, sz: number, x: number, h: number, z: number) => { const o = new THREE.Mesh(s, m); o.scale.set(sx, sy, sz); o.position.set(x, h, z); g.add(o); return o; };
       add(y, 0.85, 0.62, 1.05, 0, -0.3, 0); add(y, 0.55, 0.55, 0.55, 0, 0.55, 0.45); add(y, 0.3, 0.3, 0.4, 0, 0.0, -0.95); add(phong(0xff8a2a), 0.27, 0.1, 0.28, 0, 0.45, 0.98); add(y, 0.18, 0.3, 0.5, 0.8, -0.15, -0.05); add(y, 0.18, 0.3, 0.5, -0.8, -0.15, -0.05); const k = phong(0x33262e, { shininess: 100 }); add(k, 0.08, 0.1, 0.05, 0.22, 0.68, 0.92); add(k, 0.08, 0.1, 0.05, -0.22, 0.68, 0.92); }
-    g.traverse((c) => { c.castShadow = c.receiveShadow = true; }); this.scene.add(g); return g;
+    g.traverse((c) => { c.castShadow = c.receiveShadow = true; }); const rim = g.userData.rim = g.clone(); rim.traverse((c) => { c.castShadow = c.receiveShadow = false; }); g.add(rim); this.scene.add(g); return g;
   }
   private syncToys(al: number) {
     const w = this.w; if (!this.raftMesh) { this.raftMesh = this.makeRaft(); this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); this.scene.add(this.ghost); }
@@ -213,6 +219,7 @@ export class View {
       else if (e.type === 'gulp' || e.type === 'thump' || e.type === 'set' || e.type === 'put') this.puff(e.x, e.y - (e.type === 'set' ? e.r : 0) + 0.1, e.z, 7, 1.2, 0.06, e.type === 'set' ? 0xb58a58 : 0xf3d79f);
       else if (e.type === 'burst') { this.puff(e.x, e.y, e.z, 26, 3.6, 0.11, 0xf2fdff, 1.3); this.puff(e.x, e.y, e.z, 10, 2.6, 0.09, 0xb58a58); this.shake = Math.max(this.shake, 0.25 * T.m_CamShake); }
       else if (e.type === 'splash') this.puff(e.x, gy + 0.2, e.z, 12, 1.8, 0.07, 0xf2fdff, 1.6);
+      else if (e.type === 'heavy') this.puff(e.x, gy + 0.05, e.z, 8, 1.1, 0.06);
       else if (e.type === 'jump') this.puff(e.x, gy, e.z, 6, 1.3, 0.07);
       else if (e.type === 'fall') this.puff(e.x, e.y, e.z, 12, 2.4, 0.09);
       else if (e.type === 'flat') { this.puff(e.x, gy, e.z, 16, 3, 0.1); this.shake = Math.max(this.shake, 0.25 * T.m_CamShake); }
@@ -260,11 +267,20 @@ export class View {
     while (this.crabs.length < w.crabs.length) { const m = new CrabModel(COLORS[this.crabs.length]); this.scene.add(m.root); this.crabs.push(m); }
     this.crabs.forEach((m, i) => { const c = w.crabs[i]; m.root.visible = !!c && !c.hidden; if (c) this.crabPose(m, c, dt, t); });
     this.babies.forEach((m, i) => { const b = w.babies[i]; m.root.position.set(b.x, b.y + 0.42 * b.size, b.z); const sp = Math.hypot(b.vx, b.vz); m.update(dt, { mode: 'di', speed: sp / b.size * 0.6, yaw: b.look, t: t + i * 3, lookX: 0, lookY: -0.15, air: b.vy !== 0, happy: b.cheer > 0 }); });
+    for (const o of this.toys.values()) o.userData.rim.visible = false;
+    const aim = w.crabs.map((c) => { const h = w.reach(c); return h?.ok ? h.b : null; }); this.rims.forEach((o) => { o.visible = false; });
+    aim.forEach((b, i) => {
+      if (!b || aim.indexOf(b) < i) return;
+      if (!this.rims[i]) { const o = this.rims[i] = new THREE.Mesh(this.bm.geometry, rimMat(COLORS[i].main)); o.matrixAutoUpdate = false; o.frustumCulled = false; this.scene.add(o); }
+      const g = this.toys.get(b)?.userData.rim as THREE.Object3D | undefined; if (!g) return; g.visible = true; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = this.rims[i].material; });
+    });
     let n = 0;
     for (const b of w.balls) {
       if (n >= MAXB) break; if (b.toy || b.hidden) continue; const al = w.alpha, bx = b.px + (b.x - b.px) * al, bz = b.pz + (b.z - b.pz) * al, by = b.py + (b.y - b.py) * al; Q.set(b.qx, b.qy, b.qz, b.qw); const q = b.squash || 0; V.set(bx, by - q * b.r * 0.6, bz); if (b.strain > 0 || b.pull > 0) { const j = 0.012 + 0.025 * Math.max(b.strain, b.pull); V.x += Math.sin(t * 61 + b.id) * j; V.z += Math.sin(t * 47 + b.id * 3) * j; if (Math.random() < dt * 14) this.puff(b.x, b.y, b.z + b.r * 0.8, 1, 1.1, 0.05, 0xe8fbff, 0.6); }
+      if (w.crabs.some((c) => c.heave === b)) V.x += Math.sin(t * 60) * 0.02;
       M.compose(V, Q, S.setScalar(b.r));
       if (q > 0.01) { const e = M.elements, sy = 1 - q, sx = 1 + q * 0.5; for (let j = 0; j < 3; j++) { e[j * 4] *= sx; e[j * 4 + 1] *= sy; e[j * 4 + 2] *= sx; } }
+      const rim = this.rims[aim.indexOf(b)]; if (rim) { rim.matrix.copy(M); rim.matrixWorldNeedsUpdate = rim.visible = true; }
       this.bm.setMatrixAt(n, M); C.setRGB(0.97 - 0.17 * b.wet, 0.82 - 0.20 * b.wet, 0.57 - 0.16 * b.wet, THREE.SRGBColorSpace); this.bm.setColorAt(n, C); n++;
       if (!b.held && b.grounded && b.speed > 2.4 && Math.random() < dt * b.speed * 2.2) this.puff(b.x, b.y - b.r + 0.05, b.z, 1, 0.8, 0.04 + b.r * 0.05, b.wet > 0.5 ? 0xb58a58 : 0xf3d79f);
     }
@@ -278,12 +294,14 @@ export class View {
     const al = this.w.alpha; m.root.position.set(c.px + (c.x - c.px) * al, c.py + (c.y - c.py) * al, c.pz + (c.z - c.pz) * al);
     const sp = c.ride ? Math.hypot(c.vx, c.vz) * 1.3 : Math.hypot(c.vx, c.vz); let yaw = m.want;
     // Cua đi ngang: khi chạy tự do thì xoay sườn về hướng đi và chọn bên nhìn được mặt.
-    if (c.pushing) yaw = Math.atan2(c.pnx, c.pnz);
+    if (c.heave) yaw = Math.atan2(c.heave.x - c.x, c.heave.z - c.z);
+    else if (c.snapT > 0) yaw = Math.atan2(c.dirX, c.dirZ);
+    else if (c.pushing) yaw = Math.atan2(c.pnx, c.pnz);
     else if (sp > 0.6) { const a = Math.atan2(c.dirX, c.dirZ), l = a + Math.PI / 2, r = a - Math.PI / 2; yaw = Math.cos(l - this.yaw) > Math.cos(r - this.yaw) + (m.side === 1 ? -0.3 : 0.3) ? (m.side = 1, l) : (m.side = 0, r); }
     else if (c.idle > 0.8) yaw = this.yaw + Math.sin(t * 0.3) * 0.35;
     m.want = yaw;
     const mode = c.state === 'di' ? (c.rest ? 'nam' : 'di') : c.state;
-    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, wave: c.waveT > 0, dig: c.digT > 0, air: !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
+    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, wave: c.waveT > 0, dig: c.digT > 0, heave: !!c.heave, snap: c.snapT > 0 ? 1 - c.snapT / T.m_SnapSeconds + 0.001 : 0, air: !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
   }
   render() { this.r.render(this.scene, this.cam); }
 }

@@ -26,7 +26,7 @@ function stretch(o: THREE.Mesh, ax: number, ay: number, az: number, bx: number, 
   o.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); o.scale.set(r, l, r); o.quaternion.setFromUnitVectors(UP, V.divideScalar(l));
 }
 
-export interface Pose { mode: string; speed: number; yaw: number; t: number; lookX: number; lookY: number; air?: boolean; pushing?: boolean; carry?: boolean; wave?: boolean; dig?: boolean; happy?: boolean; balance?: number; tilt?: number }
+export interface Pose { mode: string; speed: number; yaw: number; t: number; lookX: number; lookY: number; air?: boolean; pushing?: boolean; carry?: boolean; wave?: boolean; dig?: boolean; happy?: boolean; balance?: number; tilt?: number; heave?: boolean; snap?: number }
 interface Eye { g: THREE.Group; e: THREE.Group; p: THREE.Group; lid: THREE.Mesh; s: number }
 interface Leg { s: number; i: number; a: THREE.Mesh; b: THREE.Mesh }
 interface Claw { g: THREE.Group; arm: THREE.Mesh; f1: THREE.Mesh; f2: THREE.Mesh; s: number; x: number; y: number; z: number }
@@ -77,7 +77,8 @@ export class CrabModel {
     if (p.mode === 'nga') { this.spin += dt * 11; this.body.rotation.x = this.spin; this.body.rotation.z = Math.sin(this.spin * 0.7) * 0.6; }
     else { this.spin = 0; this.body.rotation.x += ((p.pushing ? 0.22 : 0) - this.body.rotation.x) * k; this.body.rotation.z += (Math.sin(this.phase) * 0.06 * run + (p.tilt || 0) - this.body.rotation.z) * k; if (Math.abs(this.body.rotation.x) > 3.2) this.body.rotation.x = 0; }
     this.blink -= dt; if (this.blink < 0) this.blink = 2 + Math.random() * 3.5;
-    const shut = this.blink < 0.12 || p.mode === 'nam' || !!p.happy;
+    const shut = this.blink < 0.12 || p.mode === 'nam' || !!p.happy || !!p.heave;
+    this.body.position.x = p.heave ? Math.sin(t * 60) * 0.022 : 0;
     for (const e of this.eyes) {
       e.lid.visible = shut; e.p.visible = !shut;
       e.g.rotation.z = -Math.sin(this.phase + e.s) * 0.1 * run + Math.sin(t * 1.4 + e.s) * 0.03 - e.s * (p.mode === 'nga' ? 0.5 : 0.06);
@@ -100,9 +101,11 @@ export class CrabModel {
       if (p.balance) { x = 0.8 * c.s; y = 0.2 + p.balance * c.s * 0.35; z = 0.05; r = -0.9 * c.s; }
       if (p.wave) { x = 0.6 * c.s; y = 0.6; z = 0.15; r = Math.sin(t * 13) * 0.45 - 0.15 * c.s; }
       if (p.dig) { x = 0.3 * c.s; y = -0.22 + Math.sin(t * 26 + c.s * 1.57) * 0.16; z = 0.45; r = Math.PI * 0.8; }
+      if (p.heave) { x = 0.36 * c.s; y = -0.02 + Math.sin(t * 60 + c.s) * 0.02; z = 0.52; r = 0; }
+      if (p.snap) { x = 0.26 * c.s; y = 0.14; z = 0.62; r = 0; }
       c.x += (x - c.x) * k * 1.3; c.y += (y - c.y) * k * 1.3; c.z += (z - c.z) * k * 1.3;
       c.g.position.set(c.x, c.y, c.z); c.g.rotation.z += (r - c.g.rotation.z) * k;
-      const pinch = Math.max(0, Math.sin(t * 2.2 + c.s)) ** 8 * 0.18; c.f1.rotation.z = 0.25 - pinch; c.f2.rotation.z = -0.25 + pinch;
+      const pinch = p.snap ? 0.08 - 0.3 * Math.cos(p.snap * Math.PI * 4) : Math.max(0, Math.sin(t * 2.2 + c.s)) ** 8 * 0.18;   // kẹp hụt: há ra kẹp vào hai lần c.f1.rotation.z = 0.25 - pinch; c.f2.rotation.z = -0.25 + pinch;
       stretch(c.arm, 0.38 * c.s, 0.0, 0.2, c.x, c.y - 0.05, c.z, 0.07);
     }
   }
