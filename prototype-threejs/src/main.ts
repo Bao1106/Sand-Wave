@@ -12,13 +12,13 @@ async function boot() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const world = new World(await RapierPhysics.create()), view = new View(renderer, world, low), input = new Input(canvas, world, view), sound = new Sound();
   // Vài con số để biết người chơi tự làm lại điều gì.
-  const st = { mount: 0, fall: 0, throw: 0, hole: 0, ride: 0, best: 0, play: 0 };
+  const st = { mount: 0, fall: 0, throw: 0, hole: 0, ride: 0, best: 0, play: 0, stick: 0, blast: 0 };
   let fps = 60, ms = 0, playing = false;
   const panel = new Panel($('panel'), {
     reset: () => world.reset(),
     more: () => { for (let i = 0; i < 10 && world.sand < 60; i++) world.addBall(-12 + Math.random() * 14, 2 + Math.random() * 12, 0.3 + Math.random() * 0.4, 9 + i).asleep = false; },
     phase: () => world.skipPhase(),
-    stats: () => [`${Math.round(fps)} khung hình mỗi giây, tính mất ${ms.toFixed(1)} ms`, `${world.balls.length} viên cát, đã chơi ${Math.floor(st.play / 60)} phút ${Math.floor(st.play % 60)} giây`, `Trèo lên viên ${st.mount} lần, lâu nhất ${st.best.toFixed(1)} giây`, `Ngã ${st.fall} lần, ném ${st.throw} lần, chui hang ${st.hole} lần`, `Biển đang ${{ em: 'êm', rut: 'rút', song: 'vào sóng ' + ['nhỏ', 'vừa', 'to'][world.clock.size], du: 'lặng lại' }[world.clock.phase]}`, world.sandAfter ? `Viên cát trước sóng ${world.sandBefore}, sau sóng ${world.sandAfter}` : `Tường: ${world.balls.filter((b) => b.brick).length} viên`],
+    stats: () => [`${Math.round(fps)} khung hình mỗi giây, tính mất ${ms.toFixed(1)} ms`, `${world.balls.length} viên cát, đã chơi ${Math.floor(st.play / 60)} phút ${Math.floor(st.play % 60)} giây`, `Trèo lên viên ${st.mount} lần, lâu nhất ${st.best.toFixed(1)} giây`, `Ngã ${st.fall} lần, ném ${st.throw} lần, chui hang ${st.hole} lần`, `Dính ${st.stick} món, nổ ${st.blast} lần`, `Biển đang ${{ em: 'êm', rut: 'rút', song: 'vào sóng ' + ['nhỏ', 'vừa', 'to'][world.clock.size], du: 'lặng lại' }[world.clock.phase]}`, world.sandAfter ? `Viên cát trước sóng ${world.sandBefore}, sau sóng ${world.sandAfter}` : `Tường: ${world.balls.filter((b) => b.brick).length} viên`],
   });
   const size = () => { view.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, low ? 1.5 : 2)); }; addEventListener('resize', size); size();
   $('tune').onclick = (e) => { const p = $('panel'), b = e.currentTarget as HTMLElement; p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); b.blur(); };
@@ -37,7 +37,7 @@ async function boot() {
     ms += (performance.now() - t0 - ms) * 0.05;
     if (playing) {
       st.play += dt; const me = world.crabs[0]; if (me.ride) { st.ride += dt; st.best = Math.max(st.best, st.ride); } else st.ride = 0;
-      for (const e of ev) if (e.type === 'mount') st.mount++; else if (e.type === 'fall' || e.type === 'flat') st.fall++; else if (e.type === 'throw') st.throw++; else if (e.type === 'gulp') st.hole++;
+      for (const e of ev) if (e.type === 'mount') st.mount++; else if (e.type === 'fall' || e.type === 'flat') st.fall++; else if (e.type === 'throw') st.throw++; else if (e.type === 'gulp') st.hole++; else if (e.type === 'stick') st.stick++; else if (e.type === 'blast') st.blast++;
       sound.events(ev, me.x, me.z); sound.update(dt, world);
     }
     if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on');

@@ -21,6 +21,10 @@ export const GROUPS: [string, Row[]][] = [
     ['m_WaveSmall', 'Sóng nhỏ cao', 0.2, 2, 0.05], ['m_WaveMedium', 'Sóng vừa cao', 0.2, 2.5, 0.05], ['m_WaveBig', 'Sóng to cao', 0.2, 3, 0.05],
     ['m_WallStrength', 'Sức chịu của tường', 0.2, 3, 0.05], ['m_DrySeconds', 'Cát ướt khô sau, giây', 10, 120, 5],
   ]],
+  ['Dính đồ và nổ', [
+    ['m_StickSmall', 'Bán kính để dính vịt, cua con', 0.3, 1.2, 0.05], ['m_StickMedium', 'Bán kính để dính bóng', 0.3, 1.3, 0.05], ['m_StickBig', 'Bán kính để dính dép, cua bạn', 0.3, 1.35, 0.05],
+    ['m_BurstSpeed', 'Lăn nhanh cỡ nào thì nổ được', 2, 12, 0.1], ['m_BurstHit', 'Va mạnh cỡ nào thì nổ', 1, 10, 0.1],
+  ]],
   ['Hang', [['m_DigSeconds', 'Giữ nút đào bao lâu, giây', 0.2, 2, 0.1], ['m_TunnelRange', 'Hai hang nối nhau trong khoảng', 3, 15, 0.5], ['m_CarryRadius', 'Viên to cỡ nào thì hết bê được', 0.3, 0.9, 0.02]]],
   ['Bãi và máy quay', [
     ['m_Gravity', 'Trọng lực', 5, 30, 0.5], ['m_CamDistance', 'Khoảng cách máy quay', 5, 20, 0.5], ['m_CamPitch', 'Độ cao góc nhìn', 0.15, 1.2, 0.02], ['m_CamShake', 'Rung khi va mạnh', 0, 2, 0.05],

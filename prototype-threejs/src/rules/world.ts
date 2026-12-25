@@ -3,11 +3,13 @@ import { T } from '../tuning.ts';
 import { Terrain, Marks, BAY, X0, X1, Z0, Z1 } from './terrain.ts';
 import { Water, WaveClock } from './water.ts';
 import { Body, Crab, CRAB_M, CRAB_R } from './body.ts';
-import type { Baby, GameEvent, Hole, PhysicsPort } from './body.ts';
+import type { Baby, GameEvent, Hole, PhysicsPort, Quat, Stuck } from './body.ts';
+import type { Vec } from './terrain.ts';
 
 export const STEP = 0.02;   // 50 bước mỗi giây, bằng mặc định của Unity
 const F = { x: 0, z: 0 }, N = { x: 0, y: 1, z: 0 };
 const c0 = (b: Body) => b as Crab;
+const turn = (q: Quat, v: Vec): Vec => { const x = 2 * (q.y * v.z - q.z * v.y), y = 2 * (q.z * v.x - q.x * v.z), z = 2 * (q.x * v.y - q.y * v.x); return { x: v.x + q.w * x + q.y * z - q.z * y, y: v.y + q.w * y + q.z * x - q.x * z, z: v.z + q.w * z + q.x * y - q.y * x }; };
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
 export function rng(seed: number) {
@@ -17,13 +19,13 @@ export function rng(seed: number) {
 
 export class World {
   terrain = new Terrain(); marks = new Marks(this.terrain); water = new Water(this.terrain);
-  balls: Body[] = []; crabs: Crab[] = []; babies: Baby[] = []; events: GameEvent[] = []; holes: Hole[] = []; raft: Body | null = null; clock: WaveClock; sandBefore = 0; sandAfter = 0; private bedDirty = true;
+  balls: Body[] = []; crabs: Crab[] = []; babies: Baby[] = []; events: GameEvent[] = []; holes: Hole[] = []; raft: Body | null = null; stuck: Stuck[] = []; clock: WaveClock; sandBefore = 0; sandAfter = 0; private bedDirty = true;
   time = 0; alpha = 1; private acc = 0; private rand = rng(7); private phys: PhysicsPort; private live: Body[] = [];
   constructor(phys: PhysicsPort) { this.phys = phys; this.clock = new WaveClock(this.rand); this.reset(); }
 
   reset(empty = false) {
     const two = this.crabs.length > 1;
-    this.phys.clear(); this.balls = []; this.crabs = []; this.travel = []; this.babies = []; this.holes = []; this.raft = null; this.clock = new WaveClock(this.rand); this.bedDirty = true; this.acc = 0;
+    this.phys.clear(); this.balls = []; this.crabs = []; this.travel = []; this.babies = []; this.holes = []; this.stuck = []; this.raft = null; this.clock = new WaveClock(this.rand); this.bedDirty = true; this.acc = 0;
     this.terrain = new Terrain(); this.marks = new Marks(this.terrain); this.water = new Water(this.terrain); this.phys.terrainChanged(this.terrain);
     this.addCrab(); if (two) this.addCrab();
     if (empty) return;
@@ -34,12 +36,12 @@ export class World {
     for (const dx of [-2, -1, 2]) { const b = this.addBall(BAY.x + dx, BAY.z - 4.7, 0.5); b.wet = 1; b.brick = true; }
     this.addToy('bong', 3.2, 9.4, 0.55); this.addToy('vit', -1.2, -6.4, 0.36); this.addRaft(-5.4, -7.2);
     for (const [x, z, size] of [[-4.2, 7.4, 0.42], [-3.3, 6.6, 0.36], [-3.6, 8.6, 0.33]])
-      this.babies.push({ x, z, y: this.terrain.height(x, z), hx: x, hz: z, size, vx: 0, vy: 0, vz: 0, hop: 0, look: 0, cheer: 0, seed: this.rand() });
+      this.babies.push({ x, z, y: this.terrain.height(x, z), hx: x, hz: z, size, vx: 0, vy: 0, vz: 0, hop: 0, look: 0, cheer: 0, seed: this.rand(), on: false, stickT: 0 });
   }
   addCrab(x = -7.4 - this.crabs.length * 1.4, z = 10.6) {
     const c = new Crab(x, this.terrain.height(x, z) + CRAB_R, z); this.crabs.push(c); this.phys.add(c); return c;
   }
-  removeCrab() { const c = this.crabs.pop(); if (c) { if (c.carry) this.drop(c, 0); this.phys.enable(c, false); } }
+  removeCrab() { const c = this.crabs.pop(); if (c) { this.stuck = this.stuck.filter((s) => s.it !== c); if (c.carry) this.drop(c, 0); this.phys.enable(c, false); } }
   addBall(x: number, z: number, r: number, y?: number) {
     const b = new Body('ball', x, y ?? this.terrain.height(x, z) + r, z, r), a = this.rand() * 6.28;
     b.qy = Math.sin(a / 2); b.qw = Math.cos(a / 2); b.wet = this.marks.wet(x, z) > 0.6 ? 1 : 0; b.asleep = b.parked = y === undefined;
@@ -60,11 +62,11 @@ export class World {
   private fixed(h: number) {
     const live = this.live; live.length = 0;
     for (const b of this.balls) { b.px = b.x; b.py = b.y; b.pz = b.z; if (!b.held) live.push(b); }
-    if (this.raft) { const b = this.raft; b.px = b.x; b.py = b.y; b.pz = b.z; live.push(b); }
+    if (this.raft) { const b = this.raft; b.px = b.x; b.py = b.y; b.pz = b.z; if (!b.held) live.push(b); }
     for (const c of this.crabs) { c.px = c.x; c.py = c.y; c.pz = c.z; if (!c.ride && (c.state === 'di' || c.state === 'nga')) live.push(c); }
     for (const c of this.crabs) this.control(c, h);
     for (const c of this.crabs) this.meet(c, h);
-    this.touch(h);
+    this.touch(h); this.stick(h);
     for (const b of live) if (b.kind === 'raft') this.floatRaft(b, h); else if (!b.asleep) this.float(b, h);
     const n = live.length, pre = this.pre; for (let i = 0; i < n; i++) { const b = live[i]; pre[i * 3] = b.vx; pre[i * 3 + 1] = b.vy; pre[i * 3 + 2] = b.vz; }
     this.phys.step(live, h);
@@ -73,13 +75,15 @@ export class World {
       const hit = Math.hypot(b.vx - pre[i * 3], b.vy - pre[i * 3 + 1] + T.m_Gravity * h, b.vz - pre[i * 3 + 2]);
       if (hit > 2 && b.toy === 'vit') this.emit('quack', b, hit); else if (hit > 2) { b.squash = Math.min(0.28, hit * 0.035); this.emit('land', b, hit * Math.min(3, b.m) / 3); }
     }
+    for (let i = 0; i < n; i++) if (live[i].kind === 'ball' && !live[i].toy) this.shock(live[i], Math.hypot(pre[i * 3], pre[i * 3 + 1], pre[i * 3 + 2]), Math.hypot(live[i].vx - pre[i * 3], live[i].vy - pre[i * 3 + 1] + T.m_Gravity * h, live[i].vz - pre[i * 3 + 2]));
     for (const b of this.balls) if (!b.held && !b.asleep) { this.roll(b, h); this.bounds(b); }
-    if (this.raft) this.bounds(this.raft);
+    if (this.raft && !this.raft.held) this.bounds(this.raft);
     for (const c of this.crabs) {
       if (c.ride) this.riding(c, h);
       else if (c.state === 'di' || c.state === 'nga') { const f = this.phys.footing(c); c.grounded = f.ny > 0.45; c.on = c.grounded ? f.on : null; if (c.grounded) c.coyote = 0.1; }
-      if (c.carry) this.carrying(c); this.bounds(c);
+      if (c.carry) this.carrying(c); if (c.state !== 'dinh') this.bounds(c);
     }
+    this.haul();
     this.tunnels(h); this.walls(h); this.sea(h); this.marks.fade(); this.stepBabies(h);
   }
   private pre = new Float32Array(600);
@@ -227,6 +231,7 @@ export class World {
     c.timer -= h; c.coyote -= h; c.jumpBuf -= h; c.waveT -= h; c.grace -= h; c.remount -= h; c.snapT -= h; c.heaveT -= h; if (c.heaveT <= 0 || c.state !== 'di') c.heave = null;
     if (i.jump) { c.jumpBuf = 0.12; i.jump = false; }
     if (c.state === 'chui') { i.grab = i.wave = false; c.jumpBuf = 0; if (i.x || i.z) { const q = Math.hypot(i.x, i.z); c.dirX = i.x / q; c.dirZ = i.z / q; } c.pushing = null; return; }
+    if (c.state === 'dinh') { i.grab = i.wave = false; c.pushing = null; if (c.jumpBuf > 0) { c.jumpBuf = 0; const s = this.stuck.find((o) => o.it === c); if (s) this.fling(s, 0.6); } return; }   // dính thì bấm nhảy là thoát
     if (c.state !== 'di') {
       i.grab = i.wave = false; c.pushing = null;
       if (c.state === 'nga' && c.grounded) { const k = Math.exp(-2.5 * h); c.vx *= k; c.vz *= k; }
@@ -260,6 +265,7 @@ export class World {
       }
       const b = c.pushing;
       if (b) {
+        b.by = c;
         const ux = mx / l, uz = mz / l, w = Math.max(0, c.pf), qx = ux - c.pf * c.pnx, qz = uz - c.pf * c.pnz, keep = 1 - w;
         const go = T.m_CrabSpeed * l * w, side = -T.m_SteerAssist * T.m_CrabSpeed * l, close = Math.max(0, c.pgap) * 8 * keep;
         tx = c.pnx * (go + close) + qx * side + b.vx * keep; tz = c.pnz * (go + close) + qz * side + b.vz * keep;
@@ -301,6 +307,7 @@ export class World {
       const nx = dx / d, ny = dy / d, nz = dz / d;
       if (ny > 0.55 && b.r >= 0.45 && !b.brick && c.remount <= 0 && !this.holes.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < 0.5 && b.y - o.y < b.r) && !(c.grounded && c.y - c.r - this.terrain.height(c.x, c.z) < 0.1)) { this.mount(c, b, nx, nz); return; }
       const toward = b.vx * nx + b.vy * ny + b.vz * nz;
+      if (b.by && b.by !== c && b.r >= T.m_StickBig && toward > 1.5 && c.grace <= 0) { this.attach(b, c, c.r * 0.8); return; }   // viên của bạn mình thì cuốn mình theo
       if (toward > T.m_KnockSpeed && b.r > 0.38 && c.grace <= 0) {
         if (b.r > 0.72 && c.grounded && toward > T.m_KnockSpeed * 1.15 && ny < 0.5) {
           if (c.carry) this.drop(c, 0);
@@ -314,7 +321,7 @@ export class World {
     }
   }
   private mount(c: Crab, b: Body, nx: number, nz: number) {
-    c.ride = b; this.unpark(b); c.ox = nx * 0.8; c.oz = nz * 0.8; c.ovx = (c.vx - b.vx) * 0.25; c.ovz = (c.vz - b.vz) * 0.25; c.lvx = b.vx; c.lvz = b.vz; b.squash = 0.12;
+    c.ride = b; b.by = c; this.unpark(b); c.ox = nx * 0.8; c.oz = nz * 0.8; c.ovx = (c.vx - b.vx) * 0.25; c.ovz = (c.vz - b.vz) * 0.25; c.lvx = b.vx; c.lvz = b.vz; b.squash = 0.12;
     if (b.speed < 0.02) b.vy = -0.02;
     this.phys.enable(c, false); const i = this.live.indexOf(c); if (i >= 0) this.live.splice(i, 1); this.emit('mount', c);
   }
@@ -374,6 +381,60 @@ export class World {
     b.thrower = c; b.throwT = 0.25; if (power) this.emit('throw', c);
   }
 
+  // ---------- Dính đồ ----------
+  // Viên cát đủ to thì cuốn món nó chạm phải. Khối va chạm vẫn là quả cầu, đồ dính chỉ đi theo cho rẻ và dễ lăn.
+  private stick(h: number) {
+    for (const b of this.balls) if (b.stickT > 0) b.stickT -= h; if (this.raft && this.raft.stickT > 0) this.raft.stickT -= h;
+    for (const b of this.balls) {
+      if (b.toy || b.held || b.parked || b.r < T.m_StickSmall || b.speed < 0.5) continue;
+      const near = (o: Vec, r: number) => (o.x - b.x - b.vx * h) ** 2 + (o.y - b.y - b.vy * h) ** 2 + (o.z - b.z - b.vz * h) ** 2 < (b.r + r + 0.08) ** 2;
+      for (const o of this.balls) if (o.toy && !o.held && o.stickT <= 0 && b.r >= (o.toy === 'vit' ? T.m_StickSmall : T.m_StickMedium) && near(o, o.r)) this.attach(b, o, o.r * 0.55);
+      for (const k of this.babies) if (!k.on && k.stickT <= 0 && near(k, 0.42 * k.size)) this.attach(b, k, 0.36 * k.size);
+      const f = this.raft; if (f && !f.held && f.stickT <= 0 && b.r >= T.m_StickBig) {
+        const p = turn({ x: -f.qx, y: -f.qy, z: -f.qz, w: f.qw }, { x: b.x - f.x, y: b.y - f.y, z: b.z - f.z }), q = turn({ x: f.qx, y: f.qy, z: f.qz, w: f.qw }, { x: clamp(p.x, -1.45, 1.45), y: 0, z: clamp(p.z, -0.55, 0.55) });
+        if (near({ x: f.x + q.x, y: f.y + q.y, z: f.z + q.z }, 0.18)) this.attach(b, f, 0.12);
+      }
+    }
+  }
+  attach(b: Body, it: Body | Baby, lift: number) {
+    const dx = it.x - b.x, dy = it.y - b.y, dz = it.z - b.z, d = Math.hypot(dx, dy, dz) || 1, n = turn({ x: -b.qx, y: -b.qy, z: -b.qz, w: b.qw }, { x: dx / d, y: dy / d, z: dz / d });
+    const l = Math.hypot(n.z, 1 + n.y, n.x), lq = l > 1e-3 ? { x: n.z / l, y: 0, z: -n.x / l, w: (1 + n.y) / l } : { x: 1, y: 0, z: 0, w: 0 };   // xoay cho đầu món đồ hướng ra ngoài
+    if (it instanceof Body) {
+      if (it instanceof Crab) { if (it.carry) this.drop(it, 0); it.state = 'dinh'; it.pushing = null; } else it.held = true;
+      this.phys.enable(it, false); const i = this.live.indexOf(it); if (i >= 0) this.live.splice(i, 1);
+    } else it.on = true;
+    this.stuck.push({ ball: b, it, lift, n, lq, q: { x: 0, y: 0, z: 0, w: 1 }, up: true });
+    b.squash = 0.12; this.emit('stick', { x: it.x, y: it.y, z: it.z, r: b.r }, this.stuck.filter((s) => s.ball === b).length);
+  }
+  private haul() {
+    for (const s of this.stuck) {
+      const b = s.ball, a = { x: b.qx, y: b.qy, z: b.qz, w: b.qw }, l = s.lq, v = turn(a, s.n), R = b.r + s.lift, o = s.it, q = s.q;
+      q.x = a.w * l.x + a.x * l.w + a.y * l.z - a.z * l.y; q.y = a.w * l.y - a.x * l.z + a.y * l.w + a.z * l.x; q.z = a.w * l.z + a.x * l.y - a.y * l.x + a.z * l.w; q.w = a.w * l.w - a.x * l.x - a.y * l.y - a.z * l.z;
+      o.x = b.x + v.x * R; o.y = b.y + v.y * R; o.z = b.z + v.z * R; o.vx = b.vx; o.vy = b.vy; o.vz = b.vz;
+      if (o instanceof Body) { o.qx = q.x; o.qy = q.y; o.qz = q.z; o.qw = q.w; if (o.toy === 'vit' && s.up && v.y < -0.5) this.emit('quack', o, 3); }   // mỗi vòng vịt bị đè một lần
+      if (v.y < -0.5) s.up = false; else if (v.y > 0.5) s.up = true;
+    }
+  }
+  // Lăn nhanh hơn sức cua chạy rồi va mạnh hoặc lao xuống nước thì nổ. Va nhẹ hơn thì rơi một món. Sóng lớn thì không tính.
+  private shock(b: Body, speed: number, hit: number) {
+    if (this.clock.phase === 'song' || b.stickT > 0) return; const l = this.stuck.filter((s) => s.ball === b); if (!l.length) return;
+    if (speed > T.m_BurstSpeed && (hit > T.m_BurstHit || b.sub > 0.3)) this.blast(b, l); else if (hit > T.m_BurstHit) { b.stickT = 0.5; this.fling(l[l.length - 1], 0.5); }
+  }
+  private blast(b: Body, l: Stuck[]) {
+    this.emit('blast', b, l.length); for (const s of l) this.fling(s, 1);
+    b.vx *= 0.3; b.vz *= 0.3; b.vy = 3; b.r = Math.min(b.r, T.m_BurstRadius); b.setMass(); b.stickT = 1;
+    for (const c of this.crabs) if (c.ride === b) this.knock(c, b.vx, 7.5, b.vz, 1.1);
+  }
+  private fling(s: Stuck, power: number) {
+    const b = s.ball, o = s.it, v = turn({ x: b.qx, y: b.qy, z: b.qz, w: b.qw }, s.n), a = Math.hypot(v.x, v.z) > 0.2 ? Math.atan2(v.z, v.x) : this.rand() * 6.28, up = Math.max(0.35, v.y), R = b.r + 0.5;
+    this.stuck.splice(this.stuck.indexOf(s), 1);
+    o.x = b.x + Math.cos(a) * R * 0.8; o.z = b.z + Math.sin(a) * R * 0.8; o.y = Math.max(b.y + up * R, this.terrain.height(o.x, o.z) + 0.5); o.stickT = 1.2;
+    o.vx = b.vx * 0.4 + Math.cos(a) * 5 * power; o.vz = b.vz * 0.4 + Math.sin(a) * 5 * power; o.vy = (5 + 3 * this.rand()) * (0.4 + 0.6 * power);
+    if (!(o instanceof Body)) { o.on = false; o.cheer = 1.8; return; }
+    this.phys.enable(o, true); if (o instanceof Crab) { this.knock(o, o.vx, o.vy, o.vz); return; }
+    o.held = o.asleep = false; o.wx = 6 * this.rand(); o.wz = 6 * this.rand(); this.emit(power < 1 ? 'loose' : 'spill', o);
+  }
+
   // ---------- Viên cát ----------
   private roll(b: Body, h: number) {
     if (b.squash > 0) b.squash = Math.max(0, b.squash - h * 1.2);
@@ -387,7 +448,7 @@ export class World {
     b.vx *= k; b.vy *= k; b.vz *= k; b.wx *= k; b.wz *= k; b.wy *= Math.exp(-2 * h);
     if (s < 0.15) return;
     const d = s * h;
-    if (w < 0.5) { b.wet = Math.max(0, b.wet - 0.03 * d); if (b.r < T.m_BallMaxRadius) { const dr = T.m_GrowPerUnit * d * Math.max(0.12, 1 - b.r / T.m_BallMaxRadius); b.r += dr; b.y += dr; } }
+    if (w < 0.5) { b.wet = Math.max(0, b.wet - 0.03 * d); if (b.r < T.m_BallMaxRadius) { const dr = T.m_GrowPerUnit * d * Math.max(0.12, 1 - b.r / T.m_BallMaxRadius); const was = b.r; b.r += dr; b.y += dr; if (b.by) for (const t of [T.m_StickSmall, T.m_StickMedium, T.m_StickBig]) if (was < t && b.r >= t) this.emit('ready', b); } }
     b.setMass(); b.trail += d; if (b.trail > b.r * 0.22) { b.trail = 0; this.marks.stamp(b.x, b.z, b.r * 0.62, 90 + 150 * Math.min(1, b.r)); }
   }
   private bounds(b: Body) {
@@ -399,17 +460,20 @@ export class World {
 
   // ---------- Cua con: chỉ nhìn, né và reo ----------
   private stepBabies(dt: number) {
-    let joy = 0; for (const e of this.events) if (e.type === 'fall' || e.type === 'flat') joy = 1.6; else if (e.type === 'mount') joy = Math.max(joy, 0.7);
+    let joy = 0; for (const e of this.events) if (e.type === 'fall' || e.type === 'flat' || e.type === 'blast') joy = 1.6; else if (e.type === 'mount' || e.type === 'stick') joy = Math.max(joy, 0.7);
     const p = this.crabs[0], flee = this.clock.phase === 'rut' || this.clock.phase === 'song';
     for (const k of this.babies) {
+      if (k.on) continue; k.stickT -= dt;
       if (joy && k.cheer <= 0) k.cheer = joy + k.seed * 0.5; k.cheer -= dt;
       let tx = k.hx - (flee ? 2.6 : 0) - k.x, tz = k.hz + (flee ? 4.6 : 0) - k.z, sp = Math.hypot(tx, tz) > 0.3 ? (flee ? 2.6 : 1.3) : 0;
+      const show = flee ? undefined : this.stuck.find((s) => Math.hypot(s.ball.x - k.x, s.ball.z - k.z) < 11)?.ball;   // có viên đang dính đồ thì chạy theo xem, giữ một quãng
+      if (show) { const dx = show.x - k.x, dz = show.z - k.z, d = Math.hypot(dx, dz) || 1; if (d > show.r + 3.2) { tx = dx; tz = dz; sp = 3.4; } else sp = 0; }
       for (const b of this.balls) {
         const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz) || 1, v = b.speed;
         if (b.held || v < 0.4 || d > b.r + 1.3 + Math.min(1.5, v * 0.25)) continue;
-        tx = dx / d - dz / d * 0.5; tz = dz / d + dx / d * 0.5; sp = 5; if (k.vy === 0 && k.hop <= 0) { k.vy = 3.2; k.hop = 0.6; this.emit('eek', k); }
+        tx = dx / d - dz / d * 0.5; tz = dz / d + dx / d * 0.5; sp = b.r >= T.m_StickSmall ? 3.2 : 5; if (k.vy === 0 && k.hop <= 0) { k.vy = 3.2; k.hop = 0.6; this.emit('eek', k); }
       }
-      const l = Math.hypot(tx, tz) || 1, q = Math.min(1, 8 * dt); k.vx += (tx / l * sp - k.vx) * q; k.vz += (tz / l * sp - k.vz) * q; k.x += k.vx * dt; k.z += k.vz * dt; k.hop -= dt;
+      const l = Math.hypot(tx, tz) || 1, q = k.stickT > 0 && k.y > this.terrain.height(k.x, k.z) + 0.05 ? 0 : Math.min(1, 8 * dt); k.vx += (tx / l * sp - k.vx) * q; k.vz += (tz / l * sp - k.vz) * q; k.x += k.vx * dt; k.z += k.vz * dt; k.x = clamp(k.x, X0 + 2, X1 - 2); k.z = clamp(k.z, Z0 + 9, Z1 - 2); k.hop -= dt;
       const g = this.terrain.height(k.x, k.z); if (k.cheer > 0 && k.y <= g + 0.01) k.vy = 3 + k.seed;
       k.vy -= T.m_Gravity * dt; k.y += k.vy * dt; if (k.y < g) { k.y = g; k.vy = 0; } k.look = Math.atan2(p.x - k.x, p.z - k.z);
     }

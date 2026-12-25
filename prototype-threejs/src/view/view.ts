@@ -5,7 +5,7 @@ import { WC, WX, WZ, WZ1 } from '../rules/water.ts';
 import { CrabModel, COLORS } from './crab-model.ts';
 import { T } from '../tuning.ts';
 import { rng, World } from '../rules/world.ts';
-import type { Body, Crab, GameEvent } from '../rules/body.ts';
+import type { Baby, Body, Crab, GameEvent } from '../rules/body.ts';
 
 const MAXB = 80, MAXP = 260;
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -180,7 +180,7 @@ export class View {
   private syncToys(al: number) {
     const w = this.w; if (!this.raftMesh) { this.raftMesh = this.makeRaft(); this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); this.scene.add(this.ghost); }
     for (const [b, o] of this.toys) if (!w.balls.includes(b)) { this.scene.remove(o); this.toys.delete(b); }
-    for (const b of w.balls) { if (!b.toy) continue; let o = this.toys.get(b); if (!o) this.toys.set(b, o = this.makeToy(b.toy)); o.visible = !b.hidden; o.position.set(b.px + (b.x - b.px) * al, b.py + (b.y - b.py) * al, b.pz + (b.z - b.pz) * al); const q = 1 - b.squash; o.scale.set(b.r / Math.sqrt(q), b.r * q, b.r / Math.sqrt(q)); if (b.toy === 'bong') o.quaternion.set(b.qx, b.qy, b.qz, b.qw); else { if (Math.hypot(b.vx, b.vz) > 0.6) { let d = Math.atan2(b.vx, b.vz) - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * 0.08; } o.rotation.z = Math.sin(this.time * 2.2) * 0.12 * b.sub; } }
+    for (const b of w.balls) { if (!b.toy) continue; let o = this.toys.get(b); if (!o) this.toys.set(b, o = this.makeToy(b.toy)); o.visible = !b.hidden; o.position.set(b.px + (b.x - b.px) * al, b.py + (b.y - b.py) * al, b.pz + (b.z - b.pz) * al); const q = 1 - b.squash; o.scale.set(b.r / Math.sqrt(q), b.r * q, b.r / Math.sqrt(q)); o.rotation.x = 0; if (b.toy === 'bong') o.quaternion.set(b.qx, b.qy, b.qz, b.qw); else { if (Math.hypot(b.vx, b.vz) > 0.6) { let d = Math.atan2(b.vx, b.vz) - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * 0.08; } o.rotation.z = Math.sin(this.time * 2.2) * 0.12 * b.sub; } }
     const r = w.raft; this.raftMesh.visible = !!r; if (r) { this.raftMesh.position.set(r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pz + (r.z - r.pz) * al); Q.set(r.qx, r.qy, r.qz, r.qw); this.raftMesh.quaternion.slerp(Q, 0.5); }
     // Bóng mờ cho biết viên đang bê sẽ hít vào đâu nếu đứng lại và thả.
     const c = w.crabs[0], b = c.carry, s = b && !b.toy && b.wet > 0.55 ? w.slot(c.x + c.dirX * (c.r + b.r + 0.08), c.z + c.dirZ * (c.r + b.r + 0.08), b.r, 1.1) : null; this.ghost.visible = !!s; if (s && b) { this.ghost.position.set(s.x, s.y, s.z); this.ghost.scale.setScalar(b.r * (0.95 + 0.05 * Math.sin(this.time * 6))); }
@@ -219,6 +219,10 @@ export class View {
       else if (e.type === 'gulp' || e.type === 'thump' || e.type === 'set' || e.type === 'put') this.puff(e.x, e.y - (e.type === 'set' ? e.r : 0) + 0.1, e.z, 7, 1.2, 0.06, e.type === 'set' ? 0xb58a58 : 0xf3d79f);
       else if (e.type === 'burst') { this.puff(e.x, e.y, e.z, 26, 3.6, 0.11, 0xf2fdff, 1.3); this.puff(e.x, e.y, e.z, 10, 2.6, 0.09, 0xb58a58); this.shake = Math.max(this.shake, 0.25 * T.m_CamShake); }
       else if (e.type === 'splash') this.puff(e.x, gy + 0.2, e.z, 12, 1.8, 0.07, 0xf2fdff, 1.6);
+      else if (e.type === 'stick') { this.puff(e.x, e.y, e.z, 12, 2, 0.08, 0xf3d79f, 1.4); this.puff(e.x, e.y, e.z, 5, 1.6, 0.06, 0xffffff, 1.6); }
+      else if (e.type === 'ready') this.puff(e.x, e.y + e.r, e.z, 9, 1.5, 0.05, 0xfff3b0, 1.8);
+      else if (e.type === 'loose') this.puff(e.x, e.y, e.z, 7, 1.6, 0.07);
+      else if (e.type === 'blast') { for (const [n, sp, s, c] of [[46, 5.2, 0.17, 0xf3d79f], [24, 3.4, 0.24, 0xe2b877], [16, 6.2, 0.08, 0xffffff]]) this.puff(e.x, e.y, e.z, n, sp, s, c, 1.3); this.shake = Math.max(this.shake, 0.55 * T.m_CamShake); }
       else if (e.type === 'heavy') this.puff(e.x, gy + 0.05, e.z, 8, 1.1, 0.06);
       else if (e.type === 'jump') this.puff(e.x, gy, e.z, 6, 1.3, 0.07);
       else if (e.type === 'fall') this.puff(e.x, e.y, e.z, 12, 2.4, 0.09);
@@ -265,8 +269,13 @@ export class View {
     const im = this.marksTex.image as { data: Uint8Array }; if (im.data !== w.marks.data) im.data = w.marks.data;
     this.marksTex.needsUpdate = true; if (this.ver !== w.terrain.version) this.reshape(); this.flowMesh(); this.syncToys(w.alpha); this.spray(dt);
     while (this.crabs.length < w.crabs.length) { const m = new CrabModel(COLORS[this.crabs.length]); this.scene.add(m.root); this.crabs.push(m); }
-    this.crabs.forEach((m, i) => { const c = w.crabs[i]; m.root.visible = !!c && !c.hidden; if (c) this.crabPose(m, c, dt, t); });
-    this.babies.forEach((m, i) => { const b = w.babies[i]; m.root.position.set(b.x, b.y + 0.42 * b.size, b.z); const sp = Math.hypot(b.vx, b.vz); m.update(dt, { mode: 'di', speed: sp / b.size * 0.6, yaw: b.look, t: t + i * 3, lookX: 0, lookY: -0.15, air: b.vy !== 0, happy: b.cheer > 0 }); });
+    this.crabs.forEach((m, i) => { const c = w.crabs[i]; m.root.visible = !!c && !c.hidden; m.root.rotation.x = m.root.rotation.z = 0; if (c) this.crabPose(m, c, dt, t); });
+    this.babies.forEach((m, i) => { const b = w.babies[i]; m.root.rotation.x = m.root.rotation.z = 0; m.root.position.set(b.x, b.y + 0.42 * b.size, b.z); const sp = Math.hypot(b.vx, b.vz); m.update(dt, { mode: 'di', speed: sp / b.size * 0.6, yaw: b.look, t: t + i * 3, lookX: 0, lookY: -0.15, air: b.on || b.vy !== 0, happy: b.cheer > 0 }); });
+    // Món đang dính thì đi theo viên cát, vẽ đè lên tư thế thường ngày.
+    for (const s of w.stuck) {
+      const b = s.ball, it = s.it, al = w.alpha, o = w.babies.includes(it as Baby) ? this.babies[w.babies.indexOf(it as Baby)].root : w.crabs.includes(it as Crab) ? this.crabs[w.crabs.indexOf(it as Crab)].root : it === w.raft ? this.raftMesh : this.toys.get(it as Body);
+      if (!o) continue; o.position.set(it.x + (b.px - b.x) * (1 - al), it.y + (b.py - b.y) * (1 - al), it.z + (b.pz - b.z) * (1 - al)); o.quaternion.set(s.q.x, s.q.y, s.q.z, s.q.w);
+    }
     for (const o of this.toys.values()) o.userData.rim.visible = false;
     const aim = w.crabs.map((c) => { const h = w.reach(c); return h?.ok ? h.b : null; }); this.rims.forEach((o) => { o.visible = false; });
     aim.forEach((b, i) => {
@@ -300,8 +309,8 @@ export class View {
     else if (sp > 0.6) { const a = Math.atan2(c.dirX, c.dirZ), l = a + Math.PI / 2, r = a - Math.PI / 2; yaw = Math.cos(l - this.yaw) > Math.cos(r - this.yaw) + (m.side === 1 ? -0.3 : 0.3) ? (m.side = 1, l) : (m.side = 0, r); }
     else if (c.idle > 0.8) yaw = this.yaw + Math.sin(t * 0.3) * 0.35;
     m.want = yaw;
-    const mode = c.state === 'di' ? (c.rest ? 'nam' : 'di') : c.state;
-    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, wave: c.waveT > 0, dig: c.digT > 0, heave: !!c.heave, snap: c.snapT > 0 ? 1 - c.snapT / T.m_SnapSeconds + 0.001 : 0, air: !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
+    const stuck = c.state === 'dinh', mode = c.state === 'di' || stuck ? (c.rest ? 'nam' : 'di') : c.state;
+    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, wave: c.waveT > 0, dig: c.digT > 0, heave: !!c.heave, snap: c.snapT > 0 ? 1 - c.snapT / T.m_SnapSeconds + 0.001 : 0, happy: stuck, air: stuck || !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
   }
   render() { this.r.render(this.scene, this.cam); }
 }

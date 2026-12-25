@@ -22,7 +22,7 @@ export class RapierPhysics implements PhysicsPort {
     this.recs.set(b, { rb, col: this.world.createCollider(cd, rb), r: b.r, m: b.m, x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, sleep: b.asleep, parked: false });
   }
   clear() { for (const r of this.recs.values()) this.world.removeRigidBody(r.rb); this.recs.clear(); this.back.clear(); }
-  enable(b: Body, on: boolean) { const r = this.recs.get(b); if (r) { r.rb.setEnabled(on); r.x = NaN; } }
+  enable(b: Body, on: boolean) { const r = this.recs.get(b); if (r) { r.rb.setEnabled(on); r.x = NaN; if (on && b.kind !== 'crab') r.rb.setRotation({ x: b.qx, y: b.qy, z: b.qz, w: b.qw }, true); } }
   terrainChanged(t: Terrain) {
 
     if (this.ground) this.world.removeCollider(this.ground, true);

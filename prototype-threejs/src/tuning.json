@@ -7,5 +7,6 @@
   "m_CamShake": 0.5, "m_CarryRadius": 0.56,
   "m_CalmSeconds": 120, "m_DrawSeconds": 30, "m_SurgeSeconds": 30, "m_AfterSeconds": 60, "m_WaveSmall": 0.7, "m_WaveMedium": 1.0, "m_WaveBig": 1.45,
   "m_WallStrength": 0.92, "m_DrySeconds": 40, "m_DigSeconds": 0.9, "m_TunnelRange": 7,
+  "m_StickSmall": 0.6, "m_StickMedium": 0.9, "m_StickBig": 1.2, "m_BurstSpeed": 6.5, "m_BurstHit": 3.5, "m_BurstRadius": 0.4,
   "m_HeaveSeconds": 0.7, "m_SnapSeconds": 0.45
 }

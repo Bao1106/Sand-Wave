@@ -54,6 +54,10 @@ export class Sound {
         case 'fall': this.tone('triangle', 900, 260, 0.4, 0.14); break;
         case 'flat': this.tone('square', 220, 60, 0.2, 0.09); this.burst(500, 0.25, 0.4); break;
         case 'pop': this.tone('sine', 180, 900, 0.22, 0.25); break;
+        case 'stick': { const k = 1 + 0.12 * Math.min(6, e.power - 1); this.tone('sine', 240 * k, 820 * k, 0.1, 0.3 * near); this.burst(900, 0.07, 0.2 * near); this.tone('triangle', 660 * k, 990 * k, 0.14, 0.08 * near, 0.08); break; }
+        case 'ready': this.tone('triangle', 784, 784, 0.12, 0.05 * near); this.tone('triangle', 1175, 1175, 0.2, 0.05 * near, 0.09); break;
+        case 'loose': this.tone('sine', 500, 260, 0.12, 0.16 * near); break;
+        case 'blast': this.burst(1300, 0.6, 0.55 * near); this.tone('sine', 170, 38, 0.4, 0.5 * near); for (let i = 0; i <= Math.min(5, e.power); i++) this.tone('triangle', 523 * 2 ** (i * 0.25), 660 * 2 ** (i * 0.25), 0.16, 0.08 * near, 0.08 + i * 0.07); break;
         case 'grab': this.tone('triangle', 420, 560, 0.08, 0.1); break;
         case 'snap': this.tone('square', 1500, 900, 0.03, 0.05 * near); this.tone('square', 1700, 1000, 0.03, 0.05 * near, 0.2); break;
         case 'heavy': this.tone('triangle', 150, 200, 0.4, 0.2 * near); this.tone('sawtooth', 88, 104, 0.5, 0.05 * near, 0.05); break;
