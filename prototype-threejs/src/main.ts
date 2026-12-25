@@ -26,7 +26,9 @@ async function boot() {
   $('two').onclick = (e) => { const b = e.currentTarget as HTMLElement, two = world.crabs.length < 2; if (two) { const c = world.crabs[0]; world.addCrab(c.x + 1.2, c.z); say('Cua xanh: phím mũi tên để đi, Shift phải để nhảy, Enter để nhặt và ném, Ctrl phải để đào', 9); } else { world.removeCrab(); hintT = 0.01; } b.textContent = two ? 'Bớt cua thứ hai' : 'Thêm cua thứ hai'; b.setAttribute('aria-pressed', String(two)); b.blur(); canvas.focus(); };
   let hintT = 0; const say = (t: string, s = 5) => { $('hint').textContent = t; $('hint').classList.add('on'); hintT = s; };
   const play = $<HTMLButtonElement>('play');
-  play.onclick = () => { $('start').hidden = true; playing = true; canvas.focus(); try { sound.start(); } catch (e) { console.error(e); } };
+  play.onclick = () => { $('start').hidden = true; playing = true; play.textContent = 'Chơi tiếp'; canvas.focus(); try { sound.start(); } catch (e) { console.error(e); } };
+
+  $('help').onclick = (e) => { $('start').hidden = playing && !$('start').hidden; (e.currentTarget as HTMLElement).blur(); canvas.focus(); };   // xem lại phím, bấm lần nữa thì đóng
 
   let last = performance.now();
   const frame = (now: number) => {

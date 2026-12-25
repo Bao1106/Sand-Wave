@@ -30,11 +30,13 @@ export class World {
     this.addCrab(); if (two) this.addCrab();
     if (empty) return;
     // Viên đầu tiên nằm sát mép dốc, ngay trước mặt cua: chạm nhẹ là nó lăn đi.
-    for (const [x, z, r] of [[-6.1, 9.7, 0.4], [-11, 9.8, 0.5], [-10.4, 14.4, 0.95], [-1.5, 3, 0.55], [0.4, 1.2, 0.32], [1.4, 7.4, 0.28],
+    // Vịt dính sẵn trên đó: người mới thấy ngay cát dính được đồ, đẩy xuống dốc là thấy nổ.
+    const first = this.addBall(-6.1, 9.7, 0.65); first.qy = 0; first.qw = 1; this.attach(first, this.addToy('vit', first.x + 0.25, first.z + 0.45, 0.36), 0.2, 1);
+    for (const [x, z, r] of [[-11, 9.8, 0.5], [-10.4, 14.4, 0.95], [-1.5, 3, 0.55], [0.4, 1.2, 0.32], [1.4, 7.4, 0.28],
       [12, 11, 0.7], [13.5, 0.5, 0.45], [-13.5, -1, 0.5], [-2, -4.5, 0.35], [5.3, 2.4, 0.5], [8.2, 1.4, 0.42]]) this.addBall(x, z, r);
     // Cửa vịnh có sẵn ba viên và thiếu đúng hai: ai thấy sóng cũng tự hiểu phải làm gì.
     for (const dx of [-2, -1, 2]) { const b = this.addBall(BAY.x + dx, BAY.z - 4.7, 0.5); b.wet = 1; b.brick = true; }
-    this.addToy('bong', 3.2, 9.4, 0.55); this.addToy('vit', -1.2, -6.4, 0.36); this.addRaft(-5.4, -7.2);
+    this.addToy('bong', 3.2, 9.4, 0.55); this.addRaft(-5.4, -7.2);
     for (const [x, z, size] of [[-4.2, 7.4, 0.42], [-3.3, 6.6, 0.36], [-3.6, 8.6, 0.33]])
       this.babies.push({ x, z, y: this.terrain.height(x, z), hx: x, hz: z, size, vx: 0, vy: 0, vz: 0, hop: 0, look: 0, cheer: 0, seed: this.rand(), on: false, stickT: 0 });
   }
@@ -396,8 +398,8 @@ export class World {
       }
     }
   }
-  attach(b: Body, it: Body | Baby, lift: number) {
-    const dx = it.x - b.x, dy = it.y - b.y, dz = it.z - b.z, d = Math.hypot(dx, dy, dz) || 1, n = turn({ x: -b.qx, y: -b.qy, z: -b.qz, w: b.qw }, { x: dx / d, y: dy / d, z: dz / d });
+  attach(b: Body, it: Body | Baby, lift: number, up = 0) {
+    const dx = it.x - b.x, dy = it.y + up - b.y, dz = it.z - b.z, d = Math.hypot(dx, dy, dz) || 1, n = turn({ x: -b.qx, y: -b.qy, z: -b.qz, w: b.qw }, { x: dx / d, y: dy / d, z: dz / d });
     const l = Math.hypot(n.z, 1 + n.y, n.x), lq = l > 1e-3 ? { x: n.z / l, y: 0, z: -n.x / l, w: (1 + n.y) / l } : { x: 1, y: 0, z: 0, w: 0 };   // xoay cho đầu món đồ hướng ra ngoài
     if (it instanceof Body) {
       if (it instanceof Crab) { if (it.carry) this.drop(it, 0); it.state = 'dinh'; it.pushing = null; } else it.held = true;
