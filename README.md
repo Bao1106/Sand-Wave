@@ -4,7 +4,7 @@ Game 3D thư giãn trên web: bạn là một con dã tràng tí hon, lăn nhữ
 
 Không điểm, không thua, không đếm ngược. Sóng chỉ đổi chỗ viên cát, không lấy mất.
 
-- **Nền tảng:** web, đăng trên itch.io
+- **Nền tảng:** demo trên web, bản phát hành có cả web và Windows, đăng trên itch.io
 - **Người chơi:** chơi đơn không cần mạng, hoặc cùng bạn bè
 - **Bản thử:** three.js, Rapier 3D, TypeScript, Vite
 - **Bản đầy đủ:** Unity
@@ -53,6 +53,7 @@ Bấm "Thêm cua thứ hai" để chơi hai người. Cua thứ hai dùng phím 
 1. [Quyết định](docs/03-quyet-dinh.md): điều đã chốt, đã bác và còn chờ.
 2. [Thiết kế gameplay](docs/01-thiet-ke-gameplay.md): luật chơi và danh sách việc trong Unity.
 3. [Thiết kế kỹ thuật](docs/02-thiet-ke-ky-thuat.md): dữ liệu, thuật toán, kiến trúc, cách chuyển sang Unity.
-4. [Bản thử](prototype-threejs/README.md) và [tổng hợp chơi thử](prototype-threejs/playtest/tong-hop.md).
+4. [Spec dựng project Unity](docs/05-spec-du-an-unity.md): bản nháp, các chặng và mốc kiểm.
+5. [Bản thử](prototype-threejs/README.md) và [tổng hợp chơi thử](prototype-threejs/playtest/tong-hop.md).
 
 Quy ước code và luật thiết kế nằm trong [CLAUDE.md](CLAUDE.md).

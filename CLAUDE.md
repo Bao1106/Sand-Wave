@@ -10,6 +10,7 @@ Gói này do Claude Duet (kênh multiplayer-3d) bàn giao ngày 23/12/2026.
 3. `docs/02-thiet-ke-ky-thuat.md`: dữ liệu, thuật toán, pattern, kiến trúc, cách chuyển từ three.js sang Unity.
 4. `prototype-threejs/README.md` và `prototype-threejs/playtest/tong-hop.md`: bản thử và kết quả năm lượt chơi máy.
 5. `docs/04-ghi-chu-phien-gpt.md`: khung ý tưởng gốc từ phiên ChatGPT.
+6. `docs/05-spec-du-an-unity.md`: spec dựng project Unity, bản nháp chờ Bảo duyệt.
 
 `docs/lich-su/` và `concept/` là các hướng đã xem trước đó. Chỉ mở khi cần biết vì sao một ý bị bỏ. Chỗ nào khác `docs/01` tới `03` thì theo `docs/01` tới `03`.
 
