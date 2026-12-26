@@ -72,8 +72,8 @@ Assets/
   1.Assets/      Materials, Shaders, Audio, Data/tuning.json
   2.Scripts/
     Core/        luật thuần, không biết tới Unity
-    Play/        Rigidbody, điều khiển, máy quay, vòng lặp
-    Feel/        hình, tiếng, bụi cát, bảng chỉnh số
+    Game/        Rigidbody, điều khiển, máy quay, vòng lặp
+      Feel/      hình, tiếng, bụi cát, bảng chỉnh số
     Tests/       chạy trong Edit Mode
   3.Scenes/      Beach.unity
   Settings/      URP
@@ -90,14 +90,36 @@ Cách đánh số thư mục theo Rain Tea Stall và FpsMultiplayer.
 
 ## Kiến trúc
 
+Luật chơi nằm ở giữa và không biết tới Unity, Unity cắm vào từ bên ngoài. Ba assembly:
+
 ```text
 Core  -> (không gì cả, bật "No Engine References")
-Play  -> Core, Input System
-Feel  -> Play, Core
-Tests -> Play, Core
+Game  -> Core, Input System
+Tests -> Game, Core
 ```
 
-Bốn assembly. Khối `Net` thêm sau, khi đã chọn thư viện mạng. Khối `App` thêm khi có menu và bản lưu.
+Ba điều phải giữ:
+
+1. **Luật nằm trong `Core`,** không đụng tới Unity.
+2. **`World` chạy mọi thứ theo một thứ tự cố định.** Không luật nào có `Update` riêng.
+3. **Hình và tiếng chỉ đọc kết quả, không sửa luật.** `Feel` là thư mục trong `Game`, nên điều này giữ bằng quy ước, trình biên dịch không chặn.
+
+Khối `Net` thêm sau, khi đã chọn thư viện mạng.
+
+### Pattern
+
+Chỉ thêm pattern khi code đang vướng thật, không thêm để phòng xa.
+
+**Dùng:**
+- **Adapter:** `UnityPhysics` đứng sau `IPhysicsPort`. Đây là cái duy nhất tốn công thật. Đổi lại, so được với bản thử và test luật không cần bấm Play.
+- **Bước cố định:** 50 bước mỗi giây, hình nội suy giữa hai bước.
+- **State:** một `enum` và `switch`.
+- **Danh sách sự kiện:** luật ghi chuyện vừa xảy ra vào một `List` dùng lại. `Feel` đọc sau mỗi lần `World.Step`. Không dùng C# event cho việc này.
+- **Dirty Flag:** một `bool` để chỉ tính lại đáy nước khi viên cát đậu xuống, rời chỗ, hoặc khi đào hang.
+
+**Không dùng:**
+- **Object Pool:** viên cát không bao giờ bị xóa nên tạo ra rồi giữ luôn. Bụi cát dùng Particle System. Tiếng dùng lại vài `AudioSource`.
+- **Singleton, DI framework, event bus toàn cục, ECS, Behaviour Tree.**
 
 ### File nào thành file nào
 
@@ -106,11 +128,11 @@ Bốn assembly. Khối `Net` thêm sau, khi đã chọn thư viện mạng. Kh�
 - `rules/body.ts` → `Core/Body.cs`, `Core/Crab.cs`, `Core/IPhysicsPort.cs`
 - `rules/world.ts` → `Core/World.cs` là `partial class`, cắt theo các mục có sẵn trong file: `World.Crab`, `World.Balls`, `World.Holes`, `World.Walls`, `World.Stick`, `World.Babies`
 - `tuning.json` → `1.Assets/Data/tuning.json` và `Core/Tuning.cs`
-- `physics/rapier.ts` → `Play/UnityPhysics.cs`
-- `main.ts` → `Play/BeachLoop.cs`
-- `input.ts` → `Play/CrabInput.cs`
-- phần máy quay trong `view.ts` → `Play/BeachCamera.cs`
-- phần còn lại của `view.ts`, `crab-model.ts`, `audio.ts`, `panel.ts` → `Feel/`, viết lại
+- `physics/rapier.ts` → `Game/UnityPhysics.cs`
+- `main.ts` → `Game/BeachLoop.cs`
+- `input.ts` → `Game/CrabInput.cs`
+- phần máy quay trong `view.ts` → `Game/BeachCamera.cs`
+- phần còn lại của `view.ts`, `crab-model.ts`, `audio.ts`, `panel.ts` → `Game/Feel/`, viết lại
 
 `IPhysicsPort` chỉ có một bản là `UnityPhysics`. Vẫn cần interface này vì Core không được biết tới Unity.
 
@@ -130,7 +152,7 @@ Bốn assembly. Khối `Net` thêm sau, khi đã chọn thư viện mạng. Kh�
 
 ### Trục z
 
-Core giữ nguyên tọa độ của bản thử: biển ở phía z âm. Việc đổi dấu z chỉ xảy ra trong một file `Play/Axis.cs`, lúc chép qua lại với Unity:
+Core giữ nguyên tọa độ của bản thử: biển ở phía z âm. Việc đổi dấu z chỉ xảy ra trong một file `Game/Axis.cs`, lúc chép qua lại với Unity:
 
 - vị trí, vận tốc: `(x, y, -z)`
 - góc xoay: `(-x, -y, z, w)`
@@ -183,7 +205,7 @@ Mỗi chặng xong thì dừng cho Bảo xem rồi mới qua chặng sau.
 
 ### Chặng 0: khung và build web
 
-- [ ] `.gitignore`, tạo project, bốn assembly, scene `Beach` chỉ có đèn, máy quay và một mặt phẳng.
+- [ ] `.gitignore`, tạo project, ba assembly, scene `Beach` chỉ có đèn, máy quay và một mặt phẳng.
 - [ ] Build web: tắt đa luồng, nén Gzip kèm Decompression Fallback, bật Run In Background, Exception chỉ ở mức Explicitly Thrown.
 - [ ] Ghi lại thời gian build, cỡ gói, chỗ trống ổ C.
 
@@ -252,7 +274,10 @@ Nếu chậm: xem Profiler trước, rồi giảm bóng đổ, cho viên xa ng�
 - **Vệt lăn** nằm ở CPU, không phải RenderTexture.
 - **Hang nối nhau** trong 7 đơn vị, không phải 6.
 - **Số chỉnh** là class thường đọc từ JSON, không cần ScriptableObject.
-- **Chưa có** `IBallOwner`, `BeachSnapshot`, khối `Net` và `App`. Thêm khi làm tới mạng và bản lưu.
+- **Ba khối** `Core`, `Game`, `Tests`, không phải sáu.
+- **Sự kiện** là một danh sách đọc sau mỗi lần `World.Step`, không phải C# event.
+- **Không có Object Pool,** và không chia vật thành component `WaterBody`, `Pushable`, `Carryable`. Loại vật nằm trong `Body`.
+- **Chưa có** `IBallOwner`, `BeachSnapshot` và khối `Net`. Thêm khi làm tới mạng và bản lưu.
 
 ## Còn chờ Bảo
 
