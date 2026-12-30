@@ -13,7 +13,7 @@ async function boot() {
   const world = new World(await RapierPhysics.create()), view = new View(renderer, world, low), input = new Input(canvas, world, view), sound = new Sound();
   // Vài con số để biết người chơi tự làm lại điều gì.
   const st = { mount: 0, fall: 0, throw: 0, hole: 0, ride: 0, best: 0, play: 0, stick: 0, blast: 0, fly: 0, high: 0, prize: 0 };
-  let flying = false, told = false;
+  let flying = false, told = false, surf = 0;
   let fps = 60, ms = 0, playing = false;
   const panel = new Panel($('panel'), {
     reset: () => world.reset(),
@@ -43,6 +43,11 @@ async function boot() {
       for (const e of ev) if (e.type === 'mount') st.mount++; else if (e.type === 'fall' || e.type === 'flat') st.fall++; else if (e.type === 'throw') st.throw++; else if (e.type === 'gulp') st.hole++; else if (e.type === 'stick') st.stick++; else if (e.type === 'blast') st.blast++;
       const up = me.ride || me.grounded ? 0 : me.y - me.r - world.terrain.height(me.x, me.z); if (me.jetT > 0) st.high = Math.max(st.high, up); if (me.jetT > 0 && up > 1 && !flying) { flying = true; st.fly++; } else if (up < 0.3) flying = false;   // chỉ tính lúc vòi phun đẩy lên
       for (const e of ev) if (e.type === 'jet' && !told) { told = true; say('Đứng lên miệng hang đang phun để bay', 6); } else if (e.type === 'prize' && !st.prize++) say('Cầm ô thì rơi chậm. Giữ phím đi để lượn', 6);
+      const sea = world.water;
+      if (me.ride && me.ride.sub > 0.3 && me.z < -8 && sea.swell > 0.5) {   // hai câu, mỗi câu đúng lúc cần: ra khơi trước, sóng tới gần mới bảo lướt. Nhắc lại ở con sóng thứ hai
+        if (!surf) { surf = 1; say('Đạp ra khơi đón sóng', 8); }
+        else if (surf < 3 && me.z < -12 && hintT <= (surf === 1 ? 5.5 : 0) && [3, 5, 7].some((d) => sea.top(me.x, me.z - d) > sea.sea + 0.4)) { surf++; say('Sóng tới rồi! Đạp ngang theo nó', 5); }
+      }
       sound.events(ev, me.x, me.z); sound.update(dt, world);
     }
     if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on');

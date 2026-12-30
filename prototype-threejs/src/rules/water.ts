@@ -4,12 +4,13 @@ import { T } from '../tuning.ts';
 import { X0, X1, Z0 } from './terrain.ts';
 import type { Terrain } from './terrain.ts';
 export const WC = 0.5, WX = (X1 - X0) / WC, WZ = 76, WZ1 = Z0 + WZ * WC;
+export const WG = 15;   // trọng lực của riêng nước, không theo thanh chỉnh: sóng chạy nhanh bằng căn của WG nhân độ sâu
 const DRY = 0.012;
 export class Water {
   readonly bed = new Float32Array(WX * WZ); readonly floor = new Float32Array(WX * WZ); readonly surf = new Float32Array(WX * WZ); readonly depth = new Float32Array(WX * WZ); readonly foam = new Float32Array(WX * WZ);
   readonly u = new Float32Array((WX + 1) * WZ); readonly w = new Float32Array(WX * (WZ + 1));
   private pit = new Uint8Array(WX * WZ);   // ô nằm trong lòng hang
-  sea = 0; t = 0; private out = new Float32Array(WX * WZ); private ground: Terrain;
+  sea = 0; swell = 0; t = 0; private out = new Float32Array(WX * WZ); private ground: Terrain;
   constructor(ground: Terrain) {
     this.ground = ground; this.setBed([]);
     for (let j = 0; j < WZ; j++) for (let i = 0; i < WX; i++) if (Z0 + (j + 0.5) * WC < -5) this.depth[j * WX + i] = Math.max(0, -this.bed[j * WX + i]);
@@ -26,8 +27,8 @@ export class Water {
     }
   }
   step(dt: number) {
-    this.t += dt; const { bed, depth: d, u, w, out, foam } = this, g = 15 * dt / WC;
-    for (let i = 0; i < WX; i++) for (let j = 0; j < 2; j++) d[j * WX + i] = Math.max(0, this.sea - bed[j * WX + i]);
+    this.t += dt; const { bed, depth: d, u, w, out, foam } = this, g = WG * dt / WC;
+    for (let i = 0; i < WX; i++) { const lv = this.sea + this.swell * this.pulse(i * WC); for (let j = 0; j < 2; j++) d[j * WX + i] = Math.max(0, lv - bed[j * WX + i]); }
     // Vận tốc ở cạnh: mực nước cao đẩy sang mực nước thấp.
     const face = (v: number, a: number, b: number) => {
       const da = d[a], db = d[b], ha = bed[a] + da, hb = bed[b] + db;
@@ -49,6 +50,8 @@ export class Water {
       const seep = nd[k] < 0.09 && bed[k] > 0.02 ? 0.012 * dt * (1 + 40 * (0.09 - nd[k])) : 0, n = nd[k] - seep < 0 ? 0 : nd[k] - seep, rise = (n - d[k]) / dt; foam[k] = Math.min(1, Math.max(foam[k] * Math.exp(-0.7 * dt), Math.abs(rise) > 0.5 ? Math.min(1, Math.abs(rise) * 0.7) : 0)); d[k] = n; }
     foam.fill(0, 0, WX * 3); this.surface();
   }
+  // Sóng lướt vào từ mép xa: một gờ nước mỗi m_SurfSeconds, bên trái tới trước nên gờ nằm chéo và lướt ngang theo nó được lâu.
+  private pulse(x: number) { const p = (this.t + (X1 - X0 - x) * T.m_SurfSlant) % T.m_SurfSeconds; return p < 1.4 ? T.m_SurfHeight * Math.sin(p / 1.4 * Math.PI) ** 2 : 0; }
   // Mặt nước kéo dài thêm một ô qua chỗ khô, để mép nước cắt mặt cát thành đường mượt thay vì răng cưa.
   private surface() {
     const { bed, floor, depth: d, surf } = this;
@@ -78,6 +81,11 @@ export class Water {
     const k = this.at(x, z); o.x = o.z = 0; if (k < 0) return; const j = (k / WX) | 0, i = k % WX, e = j * (WX + 1) + i;
     o.x = (this.u[e] + this.u[e + 1]) / 2; o.z = (this.w[k] + this.w[k + WX]) / 2;
     if (z < -6) { o.x += 0.2 * Math.sin(this.t * 0.6 + x * 0.3); o.z += (z < -12 ? 2 : 1.2) + 0.5 * Math.sin(this.t * 1.1 + 0.25 * x); }  // sóng lăn tăn luôn đưa đồ trở lại bờ
+  }
+  // Mặt nước nghiêng về đâu, tính trên hai ô kề. Có ô khô thì coi như phẳng.
+  slope(x: number, z: number, o: { x: number; z: number }) {
+    const a = this.top(x - WC, z), b = this.top(x + WC, z), c = this.top(x, z - WC), d = this.top(x, z + WC); o.x = o.z = 0; if (Math.min(a, b, c, d) < -50) return;
+    o.x = (b - a) / (2 * WC); o.z = (d - c) / (2 * WC);
   }
   volume(z0: number) { let v = 0; for (let j = Math.ceil((z0 - Z0) / WC); j < WZ; j++) for (let i = 0; i < WX; i++) v += this.depth[j * WX + i]; return v * WC * WC; }
   // Mực nước đứng yên tại ô này, không tính gợn sóng. -99 nếu khô.

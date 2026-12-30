@@ -21,6 +21,9 @@ export const GROUPS: [string, Row[]][] = [
     ['m_WaveSmall', 'Sóng nhỏ cao', 0.2, 2, 0.05], ['m_WaveMedium', 'Sóng vừa cao', 0.2, 2.5, 0.05], ['m_WaveBig', 'Sóng to cao', 0.2, 3, 0.05],
     ['m_WallStrength', 'Sức chịu của tường', 0.2, 3, 0.05], ['m_DrySeconds', 'Cát ướt khô sau, giây', 10, 120, 5],
   ]],
+  ['Sóng lướt', [
+    ['m_SurfHeight', 'Sóng lướt cao', 0, 2, 0.05], ['m_SurfSeconds', 'Bao lâu một con, giây', 3, 20, 0.5], ['m_SurfSlant', 'Sóng chéo cỡ nào', 0, 0.3, 0.01], ['m_SurfHold', 'Sóng giữ viên chắc cỡ nào', 0, 24, 0.5],
+  ]],
   ['Dính đồ và nổ', [
     ['m_StickSmall', 'Bán kính để dính vịt, cua con', 0.3, 1.2, 0.05], ['m_StickMedium', 'Bán kính để dính bóng', 0.3, 1.3, 0.05], ['m_StickBig', 'Bán kính để dính dép, cua bạn', 0.3, 1.35, 0.05],
     ['m_BurstSpeed', 'Lăn nhanh cỡ nào thì nổ được', 2, 12, 0.1], ['m_BurstHit', 'Va mạnh cỡ nào thì nổ', 1, 10, 0.1],

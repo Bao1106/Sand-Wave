@@ -1,7 +1,7 @@
 // Luật chơi. Không dùng three.js, không dùng Rapier: chỉ đọc và sửa Body, rồi nhờ PhysicsPort chạy một bước.
 import { T } from '../tuning.ts';
 import { Terrain, Marks, BAY, X0, X1, Z0, Z1 } from './terrain.ts';
-import { Water, WaveClock } from './water.ts';
+import { Water, WaveClock, WG } from './water.ts';
 import { Body, Crab, CRAB_M, CRAB_R } from './body.ts';
 import type { Baby, GameEvent, Hole, PhysicsPort, Quat, Stuck } from './body.ts';
 import type { Vec } from './terrain.ts';
@@ -34,8 +34,8 @@ export class World {
     // Viên đầu tiên nằm sát mép dốc, ngay trước mặt cua: chạm nhẹ là nó lăn đi.
     // Vịt dính sẵn trên đó: người mới thấy ngay cát dính được đồ, đẩy xuống dốc là thấy nổ.
     const first = this.addBall(-6.1, 9.7, 0.65); first.qy = 0; first.qw = 1; this.attach(first, this.addToy('vit', first.x + 0.25, first.z + 0.45, 0.36), 0.2, 1);
-    for (const [x, z, r] of [[-11, 9.8, 0.5], [-10.4, 14.4, 0.95], [-1.5, 3, 0.55], [0.4, 1.2, 0.32], [1.4, 7.4, 0.28],
-      [12, 11, 0.7], [13.5, 0.5, 0.45], [-13.5, -1, 0.5], [-2, -4.5, 0.35], [4.4, 3.6, 0.5], [8.2, 1.4, 0.42]]) this.addBall(x, z, r);
+    for (const [x, z, r] of [[-11, 9.8, 0.5], [-10.4, 14.4, 0.95], [-11.5, 3.5, 0.55], [0.4, 1.2, 0.32], [1.4, 7.4, 0.28],
+      [12, 11, 0.7], [13.5, 0.5, 0.45], [-13.5, -1, 0.5], [-12, -4.5, 0.35], [4.4, 3.6, 0.5], [8.2, 1.4, 0.42]]) this.addBall(x, z, r);
     // Cửa vịnh có sẵn ba viên và thiếu đúng hai: ai thấy sóng cũng tự hiểu phải làm gì.
     for (const dx of [-2, -1, 2]) { const b = this.addBall(BAY.x + dx, BAY.z - 4.7, 0.5); b.wet = 1; b.brick = true; }
     // Một cặp hang có sẵn, một trước tường một trong sân: sóng đầu tiên là thấy vòi phun.
@@ -266,6 +266,7 @@ export class World {
   private sea(h: number) {
     if (this.bedDirty) { this.bedDirty = false; this.water.setBed(this.balls.filter((b) => b.parked && !b.held && !b.toy && b.r > 0.33 && !this.holes.some((o) => o.pair && Math.hypot(o.x - b.x, o.z - b.z) < 0.9)), this.holes); }   // viên nằm trên miệng hang không phải là tường, nước từ dưới vẫn đẩy nó lên được
     if (this.clock.step(h)) this.phaseChanged();
+    const calm = this.clock.phase === 'em' || this.clock.phase === 'du'; this.water.swell += ((calm ? 1 : 0) - this.water.swell) * h;   // sóng lớn sắp tới thì sóng lướt lặng dần
     this.water.sea = this.clock.level; this.water.step(h); this.marks.soak((x, z) => this.water.over(x, z), T.m_DrySeconds);
   }
   private phaseChanged() { const p = this.clock.phase; this.emit('phase-' + p, { x: 0, y: 0, z: -8 }, this.clock.size); if (p === 'song') this.sandBefore = this.sand; if (p === 'du') this.sandAfter = this.sand; }
@@ -292,6 +293,14 @@ export class World {
     if (c.ride) {
       const b = c.ride, top = 1 - clamp((b.vx * mx + b.vz * mz) / (T.m_CrabSpeed * 1.25), 0, 1);
       if (l > 0.1) { b.vx += mx * T.m_RideForce / b.m * top * h; b.vz += mz * T.m_RideForce / b.m * top * h; }
+      // Lướt: ở mặt trước của sóng thì sóng kéo viên theo tốc độ của nó, dốc càng đứng kéo càng chắc. Đạp ngược ra khơi thì chui qua sóng, không bị kéo.
+      if (b.sub > 0 && mz > -0.3) {
+        this.water.slope(b.x, b.z, F); const g = Math.hypot(F.x, F.z);
+        if (F.z < -0.1) {
+          const d = Math.sqrt(WG * this.water.depthAt(b.x, b.z)) + (b.vx * F.x + b.vz * F.z) / g, k = Math.max(0, d) * (1 - Math.exp(-T.m_SurfHold * g * h)) / g;
+          b.vx -= F.x * k; b.vz -= F.z * k;
+        }
+      }
       if (c.jumpBuf > 0) this.dismount(c);
       return;
     }
@@ -383,8 +392,13 @@ export class World {
   private riding(c: Crab, h: number) {
     const b = c.ride!;
     // Độ lệch khỏi đỉnh viên: gia tốc của viên hất cua về phía sau, chân cua tự kéo lại.
+    // Dốc kéo cả cua lẫn viên như nhau nên lúc đi xuống thì trừ phần dốc đang kéo ra (khối cầu lăn không trượt thì nhiều nhất 5/7), không thì cứ xuống dốc là ngã.
+    this.terrain.normal(b.x, b.z, N); const n2d = N.x * N.x + N.z * N.z;
+    if (n2d > 1e-6 && b.vx * N.x + b.vz * N.z > 0) { const g = clamp(((b.vx - c.lvx) * N.x + (b.vz - c.lvz) * N.z) / n2d, 0, T.m_Gravity * N.y * 5 / 7 * h); c.lvx += N.x * g; c.lvz += N.z * g; }
+    if (b.sub > 0) b.stickT = Math.max(b.stickT, 0.3);   // có cua cưỡi thì lao xuống nước không nổ, kể cả ngay sau khi cua nhảy ra
     const ax = clamp((b.vx - c.lvx) / h, -90, 90), az = clamp((b.vz - c.lvz) / h, -90, 90); c.lvx = b.vx; c.lvz = b.vz;
-    const lag = 0.33 * T.m_RideWobble, wob = Math.hypot(b.vx, b.vz) * 0.55 * T.m_RideWobble, n1 = Math.sin(this.time * 7.3 + c.id) * wob, n2 = Math.cos(this.time * 6.1 + c.id * 2) * wob;
+    const lag = 0.33 * (1 - 0.75 * Math.min(1, b.sub / 0.3)) * T.m_RideWobble;   // càng ngập thì nước càng đệm bớt cú giật
+    const wob = Math.hypot(b.vx, b.vz) * 0.55 * T.m_RideWobble, n1 = Math.sin(this.time * 7.3 + c.id) * wob, n2 = Math.cos(this.time * 6.1 + c.id * 2) * wob;
     c.ovx += (-T.m_Balance * c.ox - 3.2 * c.ovx - ax * lag + n1) * h; c.ovz += (-T.m_Balance * c.oz - 3.2 * c.ovz - az * lag + n2) * h;
     c.ox += c.ovx * h; c.oz += c.ovz * h; const o = Math.hypot(c.ox, c.oz);
     if (o > 0.85 || b.held) { this.knock(c, b.vx * 0.6 + c.ox * 3, 4, b.vz * 0.6 + c.oz * 3, 0.8); return; }
@@ -501,7 +515,7 @@ export class World {
   private bounds(b: Body) {
     const m = 1.2;
     if (b.x < X0 + m) { b.x = X0 + m; b.vx = Math.abs(b.vx) * 0.4; } else if (b.x > X1 - m) { b.x = X1 - m; b.vx = -Math.abs(b.vx) * 0.4; }
-    if (b.z < Z0 + m + 7) { b.vz += 0.2; if (b.z < Z0 + m) { b.z = Z0 + m; b.vz = Math.abs(b.vz); } } else if (b.z > Z1 - m) { b.z = Z1 - m; b.vz = -Math.abs(b.vz) * 0.4; }
+    if (b.z < Z0 + m + 3) { b.vz += 0.2; if (b.z < Z0 + m) { b.z = Z0 + m; b.vz = Math.abs(b.vz); } } else if (b.z > Z1 - m) { b.z = Z1 - m; b.vz = -Math.abs(b.vz) * 0.4; }
     const g = this.terrain.height(b.x, b.z); if (b.y < g - 0.4) { b.y = g + b.r; b.vy = 0; }
   }
 
