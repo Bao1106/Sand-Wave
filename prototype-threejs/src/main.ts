@@ -44,9 +44,9 @@ async function boot() {
       const up = me.ride || me.grounded ? 0 : me.y - me.r - world.terrain.height(me.x, me.z); if (me.jetT > 0) st.high = Math.max(st.high, up); if (me.jetT > 0 && up > 1 && !flying) { flying = true; st.fly++; } else if (up < 0.3) flying = false;   // chỉ tính lúc vòi phun đẩy lên
       for (const e of ev) if (e.type === 'jet' && !told) { told = true; say('Đứng lên miệng hang đang phun để bay', 6); } else if (e.type === 'prize' && !st.prize++) say('Cầm ô thì rơi chậm. Giữ phím đi để lượn', 6);
       const sea = world.water;
-      if (me.ride && me.ride.sub > 0.3 && me.z < -8 && sea.swell > 0.5) {   // hai câu, mỗi câu đúng lúc cần: ra khơi trước, sóng tới gần mới bảo lướt. Nhắc lại ở con sóng thứ hai
+      if (me.ride && me.ride.sub > 0.3 && me.z < -8 && sea.swell > 0.5) {   // hai câu, mỗi câu đúng lúc cần: ra khơi trước, sóng sắp tới mới bảo lướt và sóng qua là tắt. Nhắc lại ở con sóng thứ hai
         if (!surf) { surf = 1; say('Đạp ra khơi đón sóng', 8); }
-        else if (surf < 3 && me.z < -12 && hintT <= (surf === 1 ? 5.5 : 0) && [3, 5, 7].some((d) => sea.top(me.x, me.z - d) > sea.sea + 0.4)) { surf++; say('Sóng tới rồi! Đạp ngang theo nó', 5); }
+        else if (surf < 3 && me.z < -12 && hintT <= (surf === 1 ? 5.5 : 0)) { const s = sea.nextSwell(me.x, me.z); if (s > 1.2 && s < 1.8) { surf++; say('Sóng tới rồi! Đạp ngang theo nó', s + 1.5); } }
       }
       sound.events(ev, me.x, me.z); sound.update(dt, world);
     }

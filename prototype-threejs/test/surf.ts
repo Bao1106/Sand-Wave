@@ -13,19 +13,19 @@ const world = (x: number, z: number, r: number, ph = 0) => {
 };
 // Đợi ở ngoài xa, sóng tới sau lưng thì đạp chéo theo nó cho tới khi vào bờ hoặc ngã. face: số giây ở mặt trước của sóng.
 const ride = (r: number, ph: number, duck = false) => {
-  const { w, c, b } = world(-13, -20.5, r, ph), n = w.sand, F = { x: 0, z: 0 }; let on = false, face = 0, blast = 0;
+  const { w, c, b } = world(-13, -20.5, r, ph), n = w.sand, F = { x: 0, z: 0 }; let on = false, face = 0, blast = 0, under = 0, n0 = 0;
   if (duck) { const v = w.balls.find((o) => o.toy === 'vit')!; w.stuck = []; v.held = false; w.attach(b, v, 0.2); }
   for (let i = 0; i < 18 * 50 && c.ride && b.z < -7; i++) {
     if (!on) { c.input.z = Math.max(-1, Math.min(1, -20.5 - b.z)); on = w.time > 5 && w.water.top(b.x, b.z - 1.5) > 0.45; }
-    else { w.water.slope(b.x, b.z, F); c.input.x = 0.8; c.input.z = F.z < -0.1 ? 0.15 : 0.5; if (F.z < -0.12 && b.sub > 0.1) face += STEP; }
+    else { w.water.slope(b.x, b.z, F); c.input.x = 0.8; c.input.z = F.z < -0.1 ? 0.15 : 0.5; if (F.z < -0.12 && b.sub > 0.1) face += STEP; if (n0++ < 100) under += b.sub / 100; }
     for (const e of w.step(STEP + 1e-9)) if (e.type === 'blast') blast++;
   }
-  assert.equal(w.sand, n); assert.equal(blast, 0, 'sóng đẩy thì đồ dính không nổ'); return { face, fell: !c.ride };
+  assert.equal(w.sand, n); assert.equal(blast, 0, 'sóng đẩy thì đồ dính không nổ'); return { face, under, fell: !c.ride };
 };
 const f1 = (v: number) => v.toFixed(1), hold = T.m_SurfHold;
 for (const r of [0.5, 0.8, 1.2]) {
   const o = [0, 2.3, 4.6].map((ph) => ride(r, ph)); console.log('viên', r, '| trên sóng', o.map((q) => f1(q.face)).join(' '), 'giây | ngã', o.filter((q) => q.fell).length);
-  if (r > 0.6) for (const q of o) assert.ok(!q.fell && q.face > 2.5, 'viên vừa và to: lướt chéo phải đứng vững và ở lại trên sóng');
+  for (const q of o) assert.ok(q.under < 0.65, 'sóng bắt được thì viên vẫn nổi, không bị nước nuốt mất: ' + f1(q.under)), assert.ok(!q.fell && q.face > (r > 0.6 ? 3 : 2), 'lướt chéo phải đứng vững và ở lại trên sóng, viên nhỏ thì ngắn hơn');
 }
 ride(0.8, 0, true);
 T.m_SurfHold = 0; { const s = ride(1.2, 0).face; console.log('không giữ: viên 1.2', f1(s), 'giây'); assert.ok(s < 2, 'phần giữ của sóng phải có tác dụng'); } T.m_SurfHold = hold;
@@ -38,6 +38,16 @@ for (const H of [T.m_SurfHeight, 2]) { // một phút êm với Rapier thật, v
   console.log('sóng cao', H, ': nước tới z', wet, '| dép ở', f1(w.raft!.x), f1(w.raft!.z)); assert.equal(w.sand, n); assert.equal(wall.length, 3); for (const b of wall) assert.ok(b.brick, 'gạch còn trong tường');
   for (const b of [...w.balls, ...w.crabs, w.raft!]) assert.ok(Number.isFinite(b.x + b.y + b.z)); assert.ok(w.raft!.z < BAY.z - 4.7, 'dép không trôi qua tường'); T.m_SurfHeight = h;
 }
+{ // gợi ý dựa vào nextSwell, nên giờ đoán phải khớp với lúc đỉnh sóng tới thật
+  const { w } = world(-6, -9.5, 0.8); while (w.time < 10) w.step(STEP + 1e-9);
+  for (const [x, z] of [[-13, -20], [0, -17], [10, -14]]) {
+    const at = w.time + w.water.nextSwell(x, z); let top = -9, real = 0; while (w.time < at + 1.5) { w.step(STEP + 1e-9); if (w.time > at - 1.5 && w.water.top(x, z) > top) { top = w.water.top(x, z); real = w.time; } }
+    console.log('đoán sóng tới', x, z, 'lệch', f1(real - at), 'giây'); assert.ok(Math.abs(real - at) < 0.6 && top > 0.5);
+  }
+}
+{ // chỉnh sóng về 0 thì không báo sóng tới; gần bờ thì viên ướt vẫn nằm đáy dù có cua cưỡi
+  const { w, b } = world(-6, -6, 0.5), h = T.m_SurfHeight; T.m_SurfHeight = 0; assert.equal(w.water.nextSwell(0, -20), Infinity); T.m_SurfHeight = h;
+  w.water.depth.fill(3); b.wet = 1; b.vy = 0; (w as unknown as { float(b: Body, h: number): void }).float(b, STEP); assert.ok(b.sub === 1 && b.vy < T.m_Gravity * STEP, 'viên ướt gần bờ không nổi'); }
 { // sóng lớn sắp tới thì sóng lướt lặng đi
   const w = new World(new Flat()); w.marks.soak = () => {}; for (let i = 0; i < 200; i++) w.step(STEP + 1e-9); assert.ok(w.water.swell > 0.9);
   w.skipPhase(); for (let i = 0; i < 250; i++) w.step(STEP + 1e-9); assert.ok(w.water.swell < 0.05);

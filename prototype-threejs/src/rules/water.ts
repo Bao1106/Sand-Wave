@@ -51,7 +51,8 @@ export class Water {
     foam.fill(0, 0, WX * 3); this.surface();
   }
   // Sóng lướt vào từ mép xa: một gờ nước mỗi m_SurfSeconds, bên trái tới trước nên gờ nằm chéo và lướt ngang theo nó được lâu.
-  private pulse(x: number) { const p = (this.t + (X1 - X0 - x) * T.m_SurfSlant) % T.m_SurfSeconds; return p < 1.4 ? T.m_SurfHeight * Math.sin(p / 1.4 * Math.PI) ** 2 : 0; }
+  private beat(x: number) { return (this.t + (X1 - X0 - x) * T.m_SurfSlant) % T.m_SurfSeconds; }
+  private pulse(x: number) { const p = this.beat(x); return p < 1.4 ? T.m_SurfHeight * Math.sin(p / 1.4 * Math.PI) ** 2 : 0; }
   // Mặt nước kéo dài thêm một ô qua chỗ khô, để mép nước cắt mặt cát thành đường mượt thay vì răng cưa.
   private surface() {
     const { bed, floor, depth: d, surf } = this;
@@ -87,6 +88,8 @@ export class Water {
     const a = this.top(x - WC, z), b = this.top(x + WC, z), c = this.top(x, z - WC), d = this.top(x, z + WC); o.x = o.z = 0; if (Math.min(a, b, c, d) < -50) return;
     o.x = (b - a) / (2 * WC); o.z = (d - c) / (2 * WC);
   }
+  // Còn bao nhiêu giây nữa đỉnh sóng lướt tới điểm này. Sóng chạy chừng 6 đơn vị mỗi giây ở vùng nước sâu. Sóng thấp quá thì coi như không có.
+  nextSwell(x: number, z: number) { return T.m_SurfHeight < 0.4 ? Infinity : (0.9 + (z + 20) / 6 - this.beat(x - X0) + 2 * T.m_SurfSeconds) % T.m_SurfSeconds; }
   volume(z0: number) { let v = 0; for (let j = Math.ceil((z0 - Z0) / WC); j < WZ; j++) for (let i = 0; i < WX; i++) v += this.depth[j * WX + i]; return v * WC * WC; }
   // Mực nước đứng yên tại ô này, không tính gợn sóng. -99 nếu khô.
   top(x: number, z: number) { const k = this.at(x, z); return k < 0 || this.depth[k] < 0.03 ? -99 : this.bed[k] + this.depth[k]; }

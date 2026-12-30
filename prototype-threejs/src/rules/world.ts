@@ -118,7 +118,8 @@ export class World {
     const lv = this.water.level(b.x, b.z), was = b.sub; b.sub = 0; if (lv < -50) return;
     const f = clamp((lv - (b.y - b.r)) / (2 * b.r), 0, 1); b.sub = f; if (f <= 0) return; if (was < 0.05 && f > 0.25 && b.vy < -3) this.emit('splash', b, -b.vy);
     this.water.flow(b.x, b.z, F); const crab = b.kind === 'crab';
-    b.vy += T.m_Gravity * f * (crab ? 1.7 : b.toy ? 3 : b.z < -8.5 ? 1.35 : 1.9 - 1.15 * b.wet) * h; b.vy *= Math.exp(-3.2 * f * h);
+    // Ngoài biển, viên có cua cưỡi nổi cao và nổi nhanh, không thì sóng dâng lên nuốt mất viên, trông như cua đứng trên không.
+    b.vy += T.m_Gravity * f * (crab ? 1.7 : b.toy ? 3 : b.z < -8.5 ? (this.crabs.some((c) => c.ride === b) ? 1.8 : 1.35) : 1.9 - 1.15 * b.wet) * h; b.vy *= Math.exp(-3.2 * f * h);
     const k = 1 - Math.exp(-(crab ? (c0(b).rest ? 3 : 1.6) : b.toy ? 3 : 1.8 / Math.max(0.7, b.r)) * f * h);
     b.vx += (F.x - b.vx) * k; b.vz += (F.z - b.vz) * k;
   }

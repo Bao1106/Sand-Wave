@@ -101,15 +101,18 @@ export class View {
     const mk = (far: boolean) => new THREE.ShaderMaterial({ transparent: true, uniforms: U, depthWrite: !far,
       vertexShader: `attribute float bed,foam; attribute vec2 grad; uniform float t,lv; varying float d,fo,vz; varying vec3 p; varying vec2 gr;
         void main(){vec3 q=position; ${far ? 'q.y=lv;' : ''} float rp=.05*sin(t*1.1+.25*q.x+.5*q.z)+.03*sin(t*1.9-.4*q.x); d=q.y-bed; q.y+=rp*clamp(d,0.,1.); d=q.y-bed; p=q; fo=foam; gr=grad; vec4 v=viewMatrix*vec4(q,1.); vz=-v.z; gl_Position=projectionMatrix*v;}`,
-      fragmentShader: `uniform float t; varying float d,fo,vz; varying vec3 p; varying vec2 gr;
+      fragmentShader: `uniform float t,lv; varying float d,fo,vz; varying vec3 p; varying vec2 gr;
         float hs(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
         float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
         void main(){ if(d<0.) discard; ${far ? `if(abs(p.x)<${X1 - WC / 2}&&p.z>${Z0 + WC}&&p.z<${WZ1}.) discard;` : ''}
           vec3 c=mix(vec3(.55,.90,.86),vec3(.16,.68,.74),smoothstep(0.,1.6,d)); c=mix(c,vec3(.10,.55,.68),smoothstep(1.6,4.5,d));
-          float sl=clamp(dot(gr,vec2(.35,.9)),-1.,1.); c*=1.-.45*max(0.,sl); c+=.35*max(0.,-sl);
+          float sl=clamp(dot(gr,vec2(.35,.9)),-1.,1.); c*=1.-.45*max(0.,sl);
           float n=ns(p.xz*.55+vec2(t*.25,-t*.35)); float l=smoothstep(.02,.0,abs(n-.5)-.012)*smoothstep(80.,20.,vz); c+=l*.16;
+          // Sóng ngoài nước sâu: mặt trước sẫm, mép trên trong và sáng, bọt chỉ ở ngọn. Bọt phủ kín thì nhìn từ bờ con sóng thành một mảng phẳng.
+          float deep=smoothstep(.6,1.3,d), up=p.y-lv, face=deep*smoothstep(.06,.3,-sl-.12*n), lip=smoothstep(.45,.85,up);
+          c+=.35*max(0.,-sl)*(1.-deep); c=mix(c,mix(vec3(.05,.44,.58),vec3(.35,.86,.80),lip),face);
           float w=.06+.04*sin(t*1.3+p.x*.8)+.07*ns(p.xz*2.+t*.4); float gd=max(length(vec2(dFdx(d),dFdy(d)))/max(length(fwidth(p.xz))*.7,1e-4),.02); float f=smoothstep(w*2.6+.1,w*2.6-.05,d/gd)*smoothstep(.30,.12,d); f=max(f,smoothstep(w+.03,w-.01,d)*smoothstep(.05,.14,gd)); float f2=smoothstep(.03,0.,abs(d-.30-.08*sin(t*.9+p.x*.5)-.12*n))*.5*step(p.z,-5.);
-          float bub=ns(p.xz*3.+vec2(0.,-t*1.2))*.6+ns(p.xz*7.-t)*.4; float f3=smoothstep(.75-fo*.75,.95-fo*.6,bub)*smoothstep(.05,.3,fo);
+          float bub=ns(p.xz*3.+vec2(0.,-t*1.2))*.6+ns(p.xz*7.-t)*.4; float f3=smoothstep(.75-fo*.75,.95-fo*.6,bub)*smoothstep(.05,.3,fo)*(1.-face);
           float ff=max(max(f,f2),f3); c=mix(c,vec3(1.),ff); float a=mix(.60,.94,smoothstep(0.,1.4,d)); a=max(a,ff*.96); a*=mix(smoothstep(0.,.09,d),smoothstep(0.,.015,d),f);
           c=mix(c,vec3(.75,.90,.93),smoothstep(45.,150.,vz)*.85); gl_FragColor=vec4(c,a);
           #include <colorspace_fragment>
@@ -304,7 +307,7 @@ export class View {
     this.focus.x += (x + this.lx - this.focus.x) * k; this.focus.y += (y + 0.5 - this.focus.y) * k * 0.7; this.focus.z += (z + this.lz - this.focus.z) * k;
     let air = 0; for (const c of cs) if (!c.ride && !c.grounded && !c.hidden) air = Math.max(air, c.y - this.height(c.x, c.z) - 2.4); this.high += (Math.min(3.5, Math.max(0, air)) - this.high) * kd;   // bay cao hơn một cú nhảy thì lùi ra và nhìn xuống nhiều hơn
     const want = (T.m_CamDistance + this.high * 1.1 + big * 2.6 + spread * 0.75 + Math.hypot(vx, vz) * 0.12) * this.zoom; this.dist += (want - this.dist) * kd;
-    const ph = this.w.clock.phase; this.low2 += ((ph === 'rut' || ph === 'song' ? -0.1 : 0) - this.low2) * (snap ? 1 : 1 - Math.exp(-0.7 * dt)); const d = this.dist, p0 = Math.min(1.35, Math.max(0.12, T.m_CamPitch + this.pitch + this.low2 + this.high * 0.05)); let up = 0;
+    const ph = this.w.clock.phase; this.low2 += ((ph === 'rut' || ph === 'song' ? -0.1 : cs.some((c) => c.ride && c.z < -9) ? -0.12 : 0) - this.low2) * (snap ? 1 : 1 - Math.exp(-0.7 * dt)); const d = this.dist, p0 = Math.min(1.35, Math.max(0.12, T.m_CamPitch + this.pitch + this.low2 + this.high * 0.05)); let up = 0;
     // Có đá hay viên cát to che mất cua thì máy quay nhấc cao lên cho tới khi thấy cua.
     const by = this.height(BUCKET.x, BUCKET.z) - 0.4, block = (q: number, pail: boolean) => { const ex = Math.sin(this.yaw) * Math.cos(q), ey = Math.sin(q), ez = Math.cos(this.yaw) * Math.cos(q); const hit = (X: number, Y: number, Z: number, R: number) => { const ox = X - x, oy = Y - y - 0.3, oz = Z - z, t = Math.min(d, ox * ex + oy * ey + oz * ez); return t > R * 0.6 && (ox - ex * t) ** 2 + (oy - ey * t) ** 2 + (oz - ez * t) ** 2 < R * R; }; if (pail) return [0.8, 2.4, 3.6].some((h) => hit(BUCKET.x, by + h, BUCKET.z, 2.3)); return this.w.terrain.rocks.some((k) => hit(k.x, k.y, k.z, k.r)) || this.w.balls.some((b) => b.r > 0.75 && !b.held && !cs.some((c) => c.ride === b || c.pushing === b) && hit(b.x, b.y, b.z, b.r)); };
     while (up < 0.95 && p0 + up < 1.35 && block(p0 + up, false)) up += 0.12; this.duck += (up - this.duck) * (snap ? 1 : 1 - Math.exp(-3.5 * dt)); const p = Math.min(1.35, p0 + this.duck);
