@@ -80,6 +80,9 @@ export class Water {
     if (z < -6) { o.x += 0.2 * Math.sin(this.t * 0.6 + x * 0.3); o.z += (z < -12 ? 2 : 1.2) + 0.5 * Math.sin(this.t * 1.1 + 0.25 * x); }  // sóng lăn tăn luôn đưa đồ trở lại bờ
   }
   volume(z0: number) { let v = 0; for (let j = Math.ceil((z0 - Z0) / WC); j < WZ; j++) for (let i = 0; i < WX; i++) v += this.depth[j * WX + i]; return v * WC * WC; }
+  // Mực nước đứng yên tại ô này, không tính gợn sóng. -99 nếu khô.
+  top(x: number, z: number) { const k = this.at(x, z); return k < 0 || this.depth[k] < 0.03 ? -99 : this.bed[k] + this.depth[k]; }
+  pour(x: number, z: number, amount: number) { const k = this.at(x, z); if (k >= 0) this.depth[k] += amount / (WC * WC); }
   drain(x: number, z: number, amount: number) { const k = this.at(x, z); if (k < 0) return 0; const m = Math.min(this.depth[k], amount / (WC * WC)); this.depth[k] -= m; return m * WC * WC; }
 }
 
@@ -87,7 +90,7 @@ export class Water {
 export type Phase = 'em' | 'rut' | 'song' | 'du';
 export class WaveClock {
   phase: Phase = 'em'; t = 0; size = 1; count = 0; private rand: () => number;
-  constructor(rand: () => number) { this.rand = rand; this.t = 45; }   // con sóng đầu tới sớm hơn một chút
+  constructor(rand: () => number) { this.rand = rand; this.t = Math.max(0, T.m_CalmSeconds - 45); }   // con sóng đầu tới sau khoảng một phút
   length(p: Phase) { return p === 'em' ? T.m_CalmSeconds : p === 'rut' ? T.m_DrawSeconds : p === 'song' ? T.m_SurgeSeconds : T.m_AfterSeconds; }
   // Trả về true khi vừa sang trạng thái mới.
   step(dt: number): boolean { this.t += dt; if (this.t < this.length(this.phase)) return false; this.next(); return true; }

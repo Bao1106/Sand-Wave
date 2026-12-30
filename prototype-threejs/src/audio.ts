@@ -1,9 +1,10 @@
 // Toàn bộ âm thanh tự tạo bằng Web Audio, không dùng file nào.
+import { T } from './tuning.ts';
 import type { World } from './rules/world.ts';
 import type { GameEvent } from './rules/body.ts';
 export class Sound {
   on = true; private c: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private wetBus!: GainNode;
-  private seaG!: GainNode; private rollG!: GainNode; private rollF!: BiquadFilterNode; private musicG!: GainNode; private strings: AudioBuffer[] = []; private next = 0; private beat = 0; private stepT = 0; music = 1;
+  private seaG!: GainNode; private rollG!: GainNode; private rollF!: BiquadFilterNode; private jetG!: GainNode; private jetF!: BiquadFilterNode; private musicG!: GainNode; private strings: AudioBuffer[] = []; private next = 0; private beat = 0; private stepT = 0; music = 1;
   start() {
     if (this.c) { void this.c.resume(); return; }
     const c = this.c = new AudioContext(), comp = c.createDynamicsCompressor(); this.out = c.createGain(); this.out.gain.value = this.on ? 0.9 : 0; this.out.connect(comp).connect(c.destination);
@@ -11,7 +12,7 @@ export class Sound {
     const ir = c.createBuffer(2, c.sampleRate * 1.8, c.sampleRate); for (let k = 0; k < 2; k++) { const a = ir.getChannelData(k); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3; }
     const rev = c.createConvolver(); rev.buffer = ir; this.wetBus = c.createGain(); this.wetBus.gain.value = 0.28; this.wetBus.connect(rev).connect(this.out);
     const loop = (type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(b).connect(g).connect(this.out); s.start(0, Math.random()); return [g, b] as const; };
-    [this.seaG] = loop('lowpass', 520, 0.3); [this.rollG, this.rollF] = loop('bandpass', 500, 0.8);
+    [this.seaG] = loop('lowpass', 520, 0.3); [this.rollG, this.rollF] = loop('bandpass', 500, 0.8); [this.jetG, this.jetF] = loop('bandpass', 1500, 0.5);
     this.musicG = c.createGain(); this.musicG.gain.value = 0.24; this.musicG.connect(this.out); this.musicG.connect(this.wetBus);
     // Dây đàn gảy theo thuật toán Karplus-Strong
     for (const m of [48, 53, 55, 57, 60, 62, 64, 67, 69, 72, 74, 76]) {
@@ -40,6 +41,9 @@ export class Sound {
         case 'hole': this.tone('sine', 160, 420, 0.16, 0.2); this.burst(700, 0.2, 0.25); if (e.power > 1) { this.tone('triangle', 523, 523, 0.18, 0.07, 0.15); this.tone('triangle', 784, 784, 0.25, 0.07, 0.28); } break;
         case 'gulp': this.tone('sine', 520, 130, 0.2, 0.2 * near); break;
         case 'spit': this.tone('sine', 170, 760, 0.2, 0.22 * near); break;
+        case 'jet': this.tone('sine', 70, 260, 0.35, 0.34 * near); this.burst(900, 0.5, 0.4 * near, 'bandpass'); break;
+        case 'jet-off': for (let i = 0; i < 3; i++) this.tone('sine', 300 - i * 60, 170 - i * 35, 0.1, 0.1 * near, i * 0.13); break;
+        case 'prize': for (let i = 0; i < 4; i++) this.tone('triangle', [523, 659, 784, 1047][i], [523, 659, 784, 1047][i], 0.22, 0.1, i * 0.08); this.burst(2400, 0.12, 0.12, 'highpass'); break;
         case 'thump': this.tone('sine', 120, 60, 0.14, 0.4); break;
         case 'set': this.tone('sine', 210, 120, 0.09, 0.22 * near); this.burst(800, 0.08, 0.16 * near); break;
         case 'put': this.burst(700, 0.1, 0.14 * near); break;
@@ -73,6 +77,8 @@ export class Sound {
     this.seaG.gain.setTargetAtTime((0.05 + 0.035 * Math.sin(w.time * 0.7) + 0.02 * Math.sin(w.time * 0.31)) * (p.z < 0 ? 1.5 : 1) * loud, t, ph === 'rut' ? 1.5 : 0.4);
     let best = 0, r = 0.5; for (const b of w.balls) { if (b.held || !b.grounded || b.asleep) continue; const v = Math.min(1, b.speed / 8) * Math.sqrt(b.r) / (1 + Math.hypot(b.x - p.x, b.z - p.z) * 0.13); if (v > best) { best = v; r = b.r; } }
     this.rollG.gain.setTargetAtTime(best * 0.75, t, 0.06); this.rollF.frequency.setTargetAtTime(330 / Math.max(0.25, r) * (0.8 + best * 0.5), t, 0.08);
+    let jet = 0, jh = 0; for (const o of w.holes) if (o.jet > T.m_JetMin) { const v = Math.min(1, 0.4 + o.jet) / (1 + Math.hypot(o.x - p.x, o.z - p.z) * 0.14); if (v > jet) { jet = v; jh = o.jet; } }
+    this.jetG.gain.setTargetAtTime(jet * 0.4, t, 0.12); this.jetF.frequency.setTargetAtTime(1100 + 900 * jh, t, 0.15);
     const sp = Math.hypot(p.vx, p.vz); this.stepT -= dt * sp; if (sp > 1 && p.grounded && !p.ride && p.state === 'di' && this.stepT < 0) { this.stepT = 0.62; this.burst(2600, 0.03, 0.035, 'highpass'); }
     this.musicG.gain.setTargetAtTime(0.24 * this.music, t, 0.8);
     while (this.next < t + 0.2) {

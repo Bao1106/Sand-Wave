@@ -9,6 +9,7 @@ import type { Vec } from './terrain.ts';
 export const STEP = 0.02;   // 50 bước mỗi giây, bằng mặc định của Unity
 const F = { x: 0, z: 0 }, N = { x: 0, y: 1, z: 0 };
 const c0 = (b: Body) => b as Crab;
+const AROUND = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
 const turn = (q: Quat, v: Vec): Vec => { const x = 2 * (q.y * v.z - q.z * v.y), y = 2 * (q.z * v.x - q.x * v.z), z = 2 * (q.x * v.y - q.y * v.x); return { x: v.x + q.w * x + q.y * z - q.z * y, y: v.y + q.w * y + q.z * x - q.x * z, z: v.z + q.w * z + q.x * y - q.y * x }; };
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
@@ -20,12 +21,13 @@ export function rng(seed: number) {
 export class World {
   terrain = new Terrain(); marks = new Marks(this.terrain); water = new Water(this.terrain);
   balls: Body[] = []; crabs: Crab[] = []; babies: Baby[] = []; events: GameEvent[] = []; holes: Hole[] = []; raft: Body | null = null; stuck: Stuck[] = []; clock: WaveClock; sandBefore = 0; sandAfter = 0; private bedDirty = true;
+  prize: Body | null = null; pole = { x: BAY.x - 0.9, y: 4.7, z: BAY.z + 1.1 };   // chiếc ô mắc trên cọc, chưa ai lấy
   time = 0; alpha = 1; private acc = 0; private rand = rng(7); private phys: PhysicsPort; private live: Body[] = [];
   constructor(phys: PhysicsPort) { this.phys = phys; this.clock = new WaveClock(this.rand); this.reset(); }
 
   reset(empty = false) {
     const two = this.crabs.length > 1;
-    this.phys.clear(); this.balls = []; this.crabs = []; this.travel = []; this.babies = []; this.holes = []; this.stuck = []; this.raft = null; this.clock = new WaveClock(this.rand); this.bedDirty = true; this.acc = 0;
+    this.phys.clear(); this.balls = []; this.crabs = []; this.travel = []; this.babies = []; this.holes = []; this.stuck = []; this.raft = null; this.prize = null; this.clock = new WaveClock(this.rand); this.bedDirty = true; this.acc = 0;
     this.terrain = new Terrain(); this.marks = new Marks(this.terrain); this.water = new Water(this.terrain); this.phys.terrainChanged(this.terrain);
     this.addCrab(); if (two) this.addCrab();
     if (empty) return;
@@ -33,9 +35,12 @@ export class World {
     // Vịt dính sẵn trên đó: người mới thấy ngay cát dính được đồ, đẩy xuống dốc là thấy nổ.
     const first = this.addBall(-6.1, 9.7, 0.65); first.qy = 0; first.qw = 1; this.attach(first, this.addToy('vit', first.x + 0.25, first.z + 0.45, 0.36), 0.2, 1);
     for (const [x, z, r] of [[-11, 9.8, 0.5], [-10.4, 14.4, 0.95], [-1.5, 3, 0.55], [0.4, 1.2, 0.32], [1.4, 7.4, 0.28],
-      [12, 11, 0.7], [13.5, 0.5, 0.45], [-13.5, -1, 0.5], [-2, -4.5, 0.35], [5.3, 2.4, 0.5], [8.2, 1.4, 0.42]]) this.addBall(x, z, r);
+      [12, 11, 0.7], [13.5, 0.5, 0.45], [-13.5, -1, 0.5], [-2, -4.5, 0.35], [4.4, 3.6, 0.5], [8.2, 1.4, 0.42]]) this.addBall(x, z, r);
     // Cửa vịnh có sẵn ba viên và thiếu đúng hai: ai thấy sóng cũng tự hiểu phải làm gì.
     for (const dx of [-2, -1, 2]) { const b = this.addBall(BAY.x + dx, BAY.z - 4.7, 0.5); b.wet = 1; b.brick = true; }
+    // Một cặp hang có sẵn, một trước tường một trong sân: sóng đầu tiên là thấy vòi phun.
+    this.addHole(BAY.x, BAY.z - 6.2); this.addHole(BAY.x, BAY.z + 0.5);
+    const o = this.prize = this.addToy('o', this.pole.x, this.pole.z, 0.34); o.held = true; o.y = o.py = this.pole.y; this.phys.enable(o, false);
     this.addToy('bong', 3.2, 9.4, 0.55); this.addRaft(-5.4, -7.2);
     for (const [x, z, size] of [[-4.2, 7.4, 0.42], [-3.3, 6.6, 0.36], [-3.6, 8.6, 0.33]])
       this.babies.push({ x, z, y: this.terrain.height(x, z), hx: x, hz: z, size, vx: 0, vy: 0, vz: 0, hop: 0, look: 0, cheer: 0, seed: this.rand(), on: false, stickT: 0 });
@@ -49,7 +54,7 @@ export class World {
     b.qy = Math.sin(a / 2); b.qw = Math.cos(a / 2); b.wet = this.marks.wet(x, z) > 0.6 ? 1 : 0; b.asleep = b.parked = y === undefined;
     this.balls.push(b); this.phys.add(b); return b;
   }
-  addToy(toy: 'bong' | 'vit', x: number, z: number, r: number) { const b = new Body('ball', x, this.terrain.height(x, z) + r, z, r, toy); this.balls.push(b); this.phys.add(b); return b; }
+  addToy(toy: 'bong' | 'vit' | 'o', x: number, z: number, r: number) { const b = new Body('ball', x, this.terrain.height(x, z) + r, z, r, toy); this.balls.push(b); this.phys.add(b); return b; }
   addRaft(x: number, z: number) { const b = this.raft = new Body('raft', x, this.terrain.height(x, z) + 0.4, z, 0.2, 'dep'); b.qy = Math.sin(0.4); b.qw = Math.cos(0.4); this.phys.add(b); return b; }
   get sand() { let n = 0; for (const b of this.balls) if (!b.toy) n++; return n; }
   emit(type: string, b: { x: number; y: number; z: number; r?: number; id?: number }, power = 1) { this.events.push({ type, x: b.x, y: b.y, z: b.z, r: b.r ?? 0.4, power, id: b.id ?? 0 }); }
@@ -85,8 +90,8 @@ export class World {
       else if (c.state === 'di' || c.state === 'nga') { const f = this.phys.footing(c); c.grounded = f.ny > 0.45; c.on = c.grounded ? f.on : null; if (c.grounded) c.coyote = 0.1; }
       if (c.carry) this.carrying(c); if (c.state !== 'dinh') this.bounds(c);
     }
-    this.haul();
-    this.tunnels(h); this.walls(h); this.sea(h); this.marks.fade(); this.stepBabies(h);
+    this.haul(); this.umbrella(h);
+    this.jets(h); this.tunnels(h); this.walls(h); this.sea(h); this.marks.fade(); this.stepBabies(h);
   }
   private pre = new Float32Array(600);
   // Viên đang đậu (nằm yên trên dốc, hoặc là gạch trong tường) chỉ thành vật lý khi có thứ chạm vào.
@@ -140,7 +145,7 @@ export class World {
   addHole(x: number, z: number, c?: Crab): Hole | null {
     if (Math.abs(x) > 17 || z < -9 || z > 20 || this.holes.some((o) => Math.hypot(o.x - x, o.z - z) < 1.9) || this.terrain.rocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.9)) { if (c) this.emit('miss', c); return null; }
     if (this.holes.length >= 8) this.fillHole(this.holes[0]);
-    const o: Hole = { x, z, y: this.terrain.height(x, z), pair: null, age: this.time }; let best = T.m_TunnelRange;
+    const o: Hole = { x, z, y: this.terrain.height(x, z), pair: null, age: this.time, jet: 0 }; let best = T.m_TunnelRange;
     for (const p of this.holes) if (!p.pair) { const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; o.pair = p; } }
     if (o.pair) o.pair.pair = o; this.holes.push(o); this.dent();
     for (const b of this.balls) if (b.parked && Math.hypot(b.x - x, b.z - z) < b.r + 1) this.unpark(b);
@@ -148,17 +153,17 @@ export class World {
     if (c && this.sand < 60) { const b = this.addBall(x, z, 0.3, o.y + 0.7), a = this.rand() * 6.28; b.asleep = b.parked = false; b.vx = c.dirX * 2.2 + Math.cos(a); b.vz = c.dirZ * 2.2 + Math.sin(a); b.vy = 5.5; b.tunnelT = 1.5; b.wet = this.marks.wet(x, z) > 0.6 ? 1 : 0; }
     return o;
   }
-  private fillHole(o: Hole) { this.holes.splice(this.holes.indexOf(o), 1); if (o.pair) o.pair.pair = null; this.dent(); }
+  private fillHole(o: Hole) { this.holes.splice(this.holes.indexOf(o), 1); if (o.pair) { o.pair.pair = null; o.pair.jet = 0; } this.dent(); }
   private dent() { this.terrain.setHoles(this.holes); this.marks.setHoles(this.holes); this.phys.terrainChanged(this.terrain); this.bedDirty = true; }
   plug(o: Hole): Body | null { for (const b of this.balls) if (!b.held && !b.hidden && b.r > 0.44 && Math.hypot(b.x - o.x, b.z - o.z) < 0.5 && b.y - o.y < b.r + 0.3) return b; return null; }
   private tunnels(h: number) {
     for (const o of this.holes) {
-      if (!this.plug(o)) { const got = this.water.drain(o.x, o.z, 1.0 * h * 2); if (got > 0.004 && this.rand() < 0.1) this.emit('gurgle', o); }
+      if ((!o.pair || this.clock.phase === 'em') && !this.plug(o)) { const got = this.water.drain(o.x, o.z, 1.0 * h * 2); if (got > 0.004 && this.rand() < 0.1) this.emit('gurgle', o); }
       if (!o.pair) continue;
-      for (const b of this.balls) if (!b.held && !b.hidden && b.tunnelT <= 0 && b.r <= 0.44 && Math.hypot(b.x - o.x, b.z - o.z) < 0.45 && b.y - b.r < o.y - 0.62) {
+      for (const b of this.balls) if (!b.held && !b.hidden && b.tunnelT <= 0 && b.r <= 0.44 && o.jet <= T.m_JetMin && Math.hypot(b.x - o.x, b.z - o.z) < 0.45 && b.y - b.r < o.y - 0.62) {
         b.hidden = b.held = true; this.phys.enable(b, false); b.tunnelT = 0.5; this.travel.push([b, o]); this.emit('gulp', o);
       }
-      for (const c of this.crabs) if (c.state === 'di' && !c.ride && !c.input.rest && c.tunnelT <= 0 && Math.hypot(c.x - o.x, c.z - o.z) < 0.5 && c.y - c.r < o.y + 0.25 && c.vy < 1.5) {
+      for (const c of this.crabs) if (c.state === 'di' && !c.ride && !c.input.rest && c.tunnelT <= 0 && o.jet <= T.m_JetMin && Math.hypot(c.x - o.x, c.z - o.z) < 0.5 && c.y - c.r < o.y + 0.25 && c.vy < 1.5) {
         if (c.carry) this.drop(c, 0); c.state = 'chui'; c.hidden = true; c.timer = 0.5; c.exit = o.pair; c.bumps = 0; c.vx = c.vy = c.vz = 0; this.phys.enable(c, false); this.emit('gulp', o);
       }
     }
@@ -166,17 +171,56 @@ export class World {
     for (let i = this.travel.length - 1; i >= 0; i--) {
       const [b, o] = this.travel[i]; b.tunnelT -= h; if (b.tunnelT > 0) continue; this.travel.splice(i, 1);
       const e = o.pair && !this.plug(o.pair) ? o.pair : o, dx = e.x - o.x, dz = e.z - o.z, l = Math.hypot(dx, dz), a = l > 0.1 ? Math.atan2(dz, dx) : this.rand() * 6.28;
-      b.hidden = b.held = false; this.phys.enable(b, true); b.x = e.x; b.z = e.z; b.y = e.y + b.r + 0.1; b.px = b.x; b.py = b.y; b.pz = b.z; b.vx = Math.cos(a) * 2.6; b.vz = Math.sin(a) * 2.6; b.vy = 7; b.tunnelT = 0.9; this.emit('spit', e);
+      b.hidden = b.held = false; this.phys.enable(b, true); b.x = e.x; b.z = e.z; b.y = e.y + b.r + 0.1; b.px = b.x; b.py = b.y; b.pz = b.z; b.vx = Math.cos(a) * 2.6; b.vz = Math.sin(a) * 2.6; b.vy = Math.max(7, this.jetSpeed(e)); b.tunnelT = 0.9; this.emit('spit', e);
     }
     for (const c of this.crabs) if (c.state === 'chui') {
       c.timer -= h; const e = c.exit!; c.x = c.px = e.x; c.z = c.pz = e.z; c.y = c.py = e.y - 1; if (c.timer > 0) continue;
       const p = this.plug(e);
       if (p && c.bumps < 2) { c.bumps++; c.timer = 0.45; this.unpark(p); p.vy = 2.6; p.squash = 0.15; this.emit('thump', e, c.bumps); continue; }   // có viên bịt: húc vài cái mới bật ra
       if (p) { this.unpark(p); p.vy = 7.5; p.vx = c.dirX * 2.4; p.vz = c.dirZ * 2.4; }
-      c.state = 'di'; c.hidden = false; c.exit = null; this.phys.enable(c, true); c.y = c.py = e.y + c.r; c.vy = 6.4; c.vx = c.dirX * 2.6; c.vz = c.dirZ * 2.6; c.tunnelT = 0.9; c.grace = 0.8; c.remount = 0.3; c.grounded = false; this.emit('spit', e);
+      c.state = 'di'; c.hidden = false; c.exit = null; this.phys.enable(c, true); c.y = c.py = e.y + c.r; c.vy = Math.max(6.4, 1.15 * this.jetSpeed(e)); if (this.jetSpeed(e)) c.jetT = 3; c.vx = c.dirX * 2.6; c.vz = c.dirZ * 2.6; c.tunnelT = 0.9; c.grace = 0.8; c.remount = 0.3; c.grounded = false; this.emit('spit', e);
     }
   }
   private travel: [Body, Hole][] = [];
+
+  // ---------- Vòi phun ----------
+  // Hai hang nối nhau là hai bình thông nhau: nước ở bên cao chạy qua đường hầm rồi phụt lên ở bên thấp.
+  // Tường giữ được nước thì hai bên còn chênh, nên vòi phun lâu. Tường hở thì sân đầy, vòi tự tắt.
+  private jetSpeed(o: Hole) { return o.jet > T.m_JetMin ? Math.sqrt(2 * T.m_Gravity * T.m_JetLift * o.jet) : 0; }
+  private jets(h: number) {
+    for (const b of [...this.balls, ...this.crabs]) if (b.jetT > 0) b.jetT -= h;
+    for (const o of this.holes) {
+      const p = o.pair; if (!p) { o.jet = 0; continue; }
+      const from = this.water.top(p.x, p.z), head = this.plug(p) ? 0 : Math.max(0, from - Math.max(o.y, this.water.top(o.x, o.z))), was = o.jet;
+      if (head > 0) {   // chia ra năm ô để không ô nào cạn đột ngột
+        const want = T.m_JetFlow * Math.sqrt(head) * h / 5; for (const [dx, dz] of AROUND) this.water.pour(o.x + dx, o.z + dz, this.water.drain(p.x + dx, p.z + dz, want));
+      }
+      o.jet += (head - o.jet) * Math.min(1, 6 * h);
+      if (was <= T.m_JetMin && o.jet > T.m_JetMin) this.emit('jet', o, o.jet); else if (was > T.m_JetMin && o.jet <= T.m_JetMin) this.emit('jet-off', o);
+      if (o.jet > T.m_JetMin) this.lift(o, h);
+    }
+  }
+  private lift(o: Hole, h: number) {
+    const H = T.m_JetLift * o.jet;
+    for (const b of this.balls) if (b.parked && !b.held && Math.hypot(b.x - o.x, b.z - o.z) < 0.9) this.unpark(b);
+    for (const b of this.live) {
+      const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz), crab = b.kind === 'crab'; if (d > 0.9 || b.held) continue;
+      const top = o.y + b.r + H * (crab || b.toy ? 1 : Math.min(1, Math.sqrt(5 / b.m))), left = top - b.y; if (left <= 0) continue;
+      const v = Math.sqrt(2 * T.m_Gravity * left); b.asleep = false; if (b.vy < v) b.vy += (v - b.vy) * Math.min(1, 12 * h); b.jetT = 3;
+      if (crab) { b.tunnelT = 1;   // vòi vừa tắt thì có một giây để bước ra, không bị hút xuống hang ngay
+        if (c0(b).input.x === 0 && c0(b).input.z === 0) { b.vx -= (b.vx * 3 + dx * 8) * h; b.vz -= (b.vz * 3 + dz * 8) * h; } }   // đứng yên thì ngồi được trên đầu cột nước
+      else { b.vx += (dx * 5 + (this.rand() - 0.5) * 12) * h; b.vz += (dz * 5 + (this.rand() - 0.5) * 12) * h; }   // đồ thì chao dần rồi văng ra
+    }
+  }
+  // Kéo dần về đúng tốc độ m_GlideFall. Phải bù trọng lực của bước sau, không thì rơi nhanh gấp đôi con số đã chỉnh.
+  private glide(b: Body, h: number) { if (b.vy < -T.m_GlideFall) b.vy += (-T.m_GlideFall - b.vy) * Math.min(1, 10 * h) + T.m_Gravity * h; }
+  private umbrella(h: number) {
+    for (const c of this.crabs) {
+      const o = this.prize; if (o && c.state === 'di' && c.jetT > 0 && !c.grounded && Math.hypot(c.x - o.x, c.y + 0.4 - o.y, c.z - o.z) < 0.95) { if (c.carry) this.drop(c, 0); c.carry = o; this.prize = null; this.emit('prize', c); }
+      if (c.carry?.toy === 'o' && !c.grounded) this.glide(c, h);
+    }
+    for (const b of this.balls) if (b.toy === 'o' && !b.held) this.glide(b, h);
+  }
 
   // ---------- Tường ----------
   // Chỗ đặt gần nhất cho một viên ướt: khe trên hai viên gạch, hoặc sát cạnh một viên gạch.
@@ -220,7 +264,7 @@ export class World {
 
   // ---------- Biển ----------
   private sea(h: number) {
-    if (this.bedDirty) { this.bedDirty = false; this.water.setBed(this.balls.filter((b) => b.parked && !b.held && !b.toy && b.r > 0.33), this.holes); }
+    if (this.bedDirty) { this.bedDirty = false; this.water.setBed(this.balls.filter((b) => b.parked && !b.held && !b.toy && b.r > 0.33 && !this.holes.some((o) => o.pair && Math.hypot(o.x - b.x, o.z - b.z) < 0.9)), this.holes); }   // viên nằm trên miệng hang không phải là tường, nước từ dưới vẫn đẩy nó lên được
     if (this.clock.step(h)) this.phaseChanged();
     this.water.sea = this.clock.level; this.water.step(h); this.marks.soak((x, z) => this.water.over(x, z), T.m_DrySeconds);
   }
@@ -417,9 +461,10 @@ export class World {
       if (v.y < -0.5) s.up = false; else if (v.y > 0.5) s.up = true;
     }
   }
-  // Lăn nhanh hơn sức cua chạy rồi va mạnh hoặc lao xuống nước thì nổ. Va nhẹ hơn thì rơi một món. Sóng lớn thì không tính.
+  // Lăn nhanh hơn sức cua chạy rồi va mạnh hoặc lao xuống nước thì nổ. Va nhẹ hơn thì rơi một món.
+  // Sóng xô thì không tính, trừ viên vừa được vòi phun nhấc lên.
   private shock(b: Body, speed: number, hit: number) {
-    if (this.clock.phase === 'song' || b.stickT > 0) return; const l = this.stuck.filter((s) => s.ball === b); if (!l.length) return;
+    if ((this.clock.phase === 'song' && b.jetT <= 0) || b.stickT > 0) return; const l = this.stuck.filter((s) => s.ball === b); if (!l.length) return;
     if (speed > T.m_BurstSpeed && (hit > T.m_BurstHit || b.sub > 0.3)) this.blast(b, l); else if (hit > T.m_BurstHit) { b.stickT = 0.5; this.fling(l[l.length - 1], 0.5); }
   }
   private blast(b: Body, l: Stuck[]) {

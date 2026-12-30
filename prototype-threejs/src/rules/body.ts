@@ -5,14 +5,14 @@ export const CRAB_R = 0.42, CRAB_M = 2;
 let nextId = 1;
 export class Body {
   readonly id = nextId++;
-  readonly kind: 'ball' | 'crab' | 'raft'; readonly toy: '' | 'bong' | 'vit' | 'dep'; r: number; m = 1;
+  readonly kind: 'ball' | 'crab' | 'raft'; readonly toy: '' | 'bong' | 'vit' | 'dep' | 'o'; r: number; m = 1;
   x: number; y: number; z: number; vx = 0; vy = 0; vz = 0; wx = 0; wy = 0; wz = 0; qx = 0; qy = 0; qz = 0; qw = 1;
   px: number; py: number; pz: number;                    // vị trí bước trước, để vẽ mượt giữa hai bước
   asleep = false; parked = false; grounded = false; held = false;
-  squash = 0; wet = 0; air = 0; sub = 0; trail = 0; throwT = 0; thrower: Crab | null = null; still = 0; tunnelT = 0; stickT = 0; by: Crab | null = null; hidden = false;
+  squash = 0; wet = 0; air = 0; sub = 0; trail = 0; throwT = 0; thrower: Crab | null = null; still = 0; tunnelT = 0; stickT = 0; jetT = 0; by: Crab | null = null; hidden = false;
   // Gạch trong tường: nhớ tối đa hai viên đỡ nó.
   brick = false; supA: Body | null = null; supB: Body | null = null; strain = 0; pull = 0; loose = 0; load = 0;
-  constructor(kind: 'ball' | 'crab' | 'raft', x: number, y: number, z: number, r: number, toy: '' | 'bong' | 'vit' | 'dep' = '') {
+  constructor(kind: 'ball' | 'crab' | 'raft', x: number, y: number, z: number, r: number, toy: '' | 'bong' | 'vit' | 'dep' | 'o' = '') {
     this.kind = kind; this.toy = toy; this.r = r; this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.setMass();
   }
   // Không tính theo thể tích: viên to đúng thể tích sẽ nặng gấp 64 lần viên nhỏ và không ai đẩy nổi.
@@ -20,7 +20,7 @@ export class Body {
   get speed() { return Math.hypot(this.vx, this.vy, this.vz); }
 }
 export type CrabState = 'di' | 'nga' | 'det' | 'chui' | 'dinh';
-export interface Hole { x: number; z: number; y: number; pair: Hole | null; age: number }
+export interface Hole { x: number; z: number; y: number; pair: Hole | null; age: number; jet: number }   // jet: độ chênh nước đang đẩy ra ở miệng này, 0 là không phun
 export class Crab extends Body {
   input = { x: 0, z: 0, jump: false, grab: false, wave: false, rest: false, dig: false };
   dirX = 0; dirZ = -1; state: CrabState = 'di'; timer = 0; grace = 0;

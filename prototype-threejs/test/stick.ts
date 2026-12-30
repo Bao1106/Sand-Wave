@@ -15,7 +15,7 @@ for (const [toy, r, need] of [['vit', .36, 'm_StickSmall'], ['bong', .55, 'm_Sti
 { // dính rồi thì đi theo viên cát, nổ thì văng ra hết, cát không mất
   const w = mk(), b = shove(w, .8), o = w.addToy('vit', ahead(.8) + .36, 4, .36), n = w.sand, log = run(w, 1.5, () => { b.vx = 4; });
   assert.ok(log.includes('stick') && log.includes('quack')); assert.ok(Math.abs(Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z) - b.r - .2) < .02);
-  b.y += 5; b.vx = 7; b.vy = -6; const l2 = run(w, 1.5); assert.ok(l2.includes('blast'), 'rơi mạnh thì nổ'); assert.equal(w.stuck.length, 0); assert.equal(o.held, false); assert.ok(b.r < .5); assert.equal(w.sand, n); assert.ok(Math.hypot(o.x - b.x, o.z - b.z) > 1, 'vịt văng ra xa');
+  b.y += 5; b.vx = 7; b.vy = -6; const l2 = run(w, 1.5); assert.ok(l2.includes('blast'), 'rơi mạnh thì nổ'); assert.equal(w.stuck.length, 0); assert.equal(o.held, false); assert.ok(b.r < T.m_StickSmall, 'nổ xong thì chưa dính lại ngay'); assert.equal(w.sand, n); assert.ok(Math.hypot(o.x - b.x, o.z - b.z) > 1, 'vịt văng ra xa');
 }
 { // sóng lớn không làm nổ
   const w = mk(), b = shove(w, .8); w.addToy('vit', ahead(.8) + .36, 4, .36); run(w, .8, () => { if (!w.stuck.length) b.vx = 4; }); while (w.clock.phase !== 'song') w.skipPhase();

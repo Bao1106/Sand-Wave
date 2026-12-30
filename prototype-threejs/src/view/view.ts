@@ -5,7 +5,7 @@ import { WC, WX, WZ, WZ1 } from '../rules/water.ts';
 import { CrabModel, COLORS } from './crab-model.ts';
 import { T } from '../tuning.ts';
 import { rng, World } from '../rules/world.ts';
-import type { Baby, Body, Crab, GameEvent } from '../rules/body.ts';
+import type { Baby, Body, Crab, GameEvent, Hole } from '../rules/body.ts';
 
 const MAXB = 80, MAXP = 260;
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -20,7 +20,7 @@ const phong = (c: number, o: THREE.MeshPhongMaterialParameters = {}) => new THRE
 
 export class View {
   r: THREE.WebGLRenderer; w: World; scene: THREE.Scene; cam: THREE.PerspectiveCamera; sun: THREE.DirectionalLight; focus: THREE.Vector3;
-  low = false; time = 0; shake = 0; yaw = 0; pitch = 0; zoom = 1; dist = 9; private lx = 0; private lz = 0; private lift = 0; private low2 = 0; private decor: [THREE.Object3D, number][] = []; private duck = 0; private pail: THREE.Material[] = []; private clear = 1;
+  low = false; time = 0; shake = 0; yaw = 0; pitch = 0; zoom = 1; dist = 9; private lx = 0; private lz = 0; private lift = 0; private low2 = 0; private decor: [THREE.Object3D, number][] = []; private duck = 0; private pail: THREE.Material[] = []; private clear = 1; private high = 0; private jets = new Map<Hole, THREE.Mesh>(); private spare: THREE.Mesh[] = []; private spot!: THREE.Mesh;
   crabs: CrabModel[]; babies: CrabModel[]; skyMesh!: THREE.Mesh; clouds!: THREE.Group; marksTex!: THREE.DataTexture; private seaGeo!: THREE.BufferGeometry; private ver = 0; private dug: { x: number; z: number }[] = []; private toys = new Map<Body, THREE.Object3D>(); private raftMesh!: THREE.Object3D; private ghost!: THREE.Mesh; private rims: THREE.Mesh[] = []; groundMesh!: THREE.Mesh; seaU!: Record<string, THREE.IUniform>; bm!: THREE.InstancedMesh; pm!: THREE.InstancedMesh; ps: Bit[] = []; pi = 0;
   constructor(renderer: THREE.WebGLRenderer, world: World, low = false) {
     this.r = renderer; this.w = world; this.low = low;
@@ -145,6 +145,10 @@ export class View {
     const sh = new THREE.SphereGeometry(1, 14, 8, 0, 6.3, 0, 1.5); { const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), r = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, p.getY(i) * 0.55 * (1 + 0.16 * r * Math.sin(a * 13))); } sh.computeVertexNormals(); }
     const R = rng(11), cols = [0xffc9bf, 0xcfe0ff, 0xfff0d0, 0xf7b8c8];
     for (let i = 0; i < 22; i++) { const x = -15 + R() * 30, z = -5 + R() * 24, o = new THREE.Mesh(sh, phong(cols[i % 4])); o.scale.setScalar(0.12 + R() * 0.16); add(o, x, z, 0, R() * 6); }
+    // Que kem ai bỏ quên, cắm nghiêng trong sân. Chiếc ô giấy mắc ở đầu que, luật chơi giữ chỗ đó trong world.pole.
+    { const L = 6, W = 0.17, pink = new THREE.Color(0xe98a86), g = new THREE.BoxGeometry(W * 2, L, 0.09, 6, 60, 1), p = g.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) - L / 2, e = Math.max(0, (y + W) / W); p.setX(i, x * Math.sqrt(1 - e * e)); C.set(0xeccb98).lerp(pink, 0.85 * Math.min(1, Math.max(0, (y + 1.1 + 0.12 * Math.sin(x * 22 + 1)) / 0.3))); c.set([C.r, C.g, C.b], i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); const o = new THREE.Mesh(g, phong(0xffffff, { vertexColors: true, shininess: 8 })), q = this.w.pole; o.position.set(q.x - 0.42, q.y - L / 2 - 0.05, q.z - 0.3); o.rotation.set(-0.03, 0.3, -0.05); o.castShadow = o.receiveShadow = true; sc.add(o); }
     // Vạch rong biển: ranh giới sóng không vượt qua
     const wg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.6, 0, 0], [-0.2, 0.05, 0.15], [0.2, 0.02, -0.12], [0.65, 0, 0.05]].map((a) => new THREE.Vector3(a[0], a[1], a[2]))), 8, 0.05, 5);
     const wi = new THREE.InstancedMesh(wg, phong(0x5f8f4e), 70);
@@ -171,16 +175,64 @@ export class View {
     g.traverse((c) => { c.castShadow = c.receiveShadow = true; }); this.scene.add(g); return g;
   }
   private makeToy(kind: string) {
-    const g = new THREE.Group();
+    const g = new THREE.Group(); let top: THREE.Group | undefined;
     if (kind === 'bong') { const s = new THREE.SphereGeometry(1, 36, 18), p = s.attributes.position, c = new Float32Array(p.count * 3); const cs = [0xff6b6b, 0xffffff, 0xffd34d, 0xffffff, 0x4db8e8, 0xffffff]; const ix = s.toNonIndexed(), q = ix.attributes.position, cc = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i += 3) { const mx = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / 3, mz = (q.getZ(i) + q.getZ(i + 1) + q.getZ(i + 2)) / 3, my = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3; C.set(Math.abs(my) > 0.95 ? 0xffffff : cs[Math.floor((Math.atan2(mz, mx) / 6.2832 + 0.5) * 6 + 1e-4) % 6]); for (let k = 0; k < 3; k++) cc.set([C.r, C.g, C.b], (i + k) * 3); } void c; ix.setAttribute('color', new THREE.BufferAttribute(cc, 3)); g.add(new THREE.Mesh(ix, phong(0xffffff, { vertexColors: true, shininess: 70, specular: 0x666666 }))); }
-    else { const y = phong(0xffd633, { shininess: 60 }), s = new THREE.SphereGeometry(1, 20, 14), add = (m: THREE.Material, sx: number, sy: number, sz: number, x: number, h: number, z: number) => { const o = new THREE.Mesh(s, m); o.scale.set(sx, sy, sz); o.position.set(x, h, z); g.add(o); return o; };
+    else if (kind === 'o') {   // đơn vị là bán kính vật lý 0.34, tán rộng 0.8
+      top = new THREE.Group(); const n = 16, R = 2.4, v: number[] = [], c: number[] = [], pt = (i: number, k: number) => { const a = i / n * 6.2832, r = R * k * (i % 2 ? 0.95 : 1); return [Math.cos(a) * r, 1.05 - 0.95 * k ** 1.25 - (i % 2 ? 0.16 * k : 0), Math.sin(a) * r]; };
+      for (let i = 0; i < n; i++) for (const [a, b, col] of [[0, 0.62, 0xe8336d], [0.62, 0.8, 0xffd45c], [0.8, 1, 0xe8336d]]) { v.push(...pt(i, a), ...pt(i + 1, b), ...pt(i, b)); if (a) v.push(...pt(i, a), ...pt(i + 1, a), ...pt(i + 1, b)); C.set(col).multiplyScalar(i % 2 ? 0.86 : 1); for (let k = a ? 6 : 3; k--;) c.push(C.r, C.g, C.b); }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); cg.computeVertexNormals();
+      top.add(new THREE.Mesh(cg, phong(0xffffff, { vertexColors: true, side: THREE.DoubleSide, shininess: 4, emissive: 0x33101a }))); const wood = phong(0xe2b878), pin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.05, 3.3, 7), wood), cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), wood); pin.position.y = -0.35; cap.position.y = 1.2; g.add(top, pin, cap);
+    } else { const y = phong(0xffd633, { shininess: 60 }), s = new THREE.SphereGeometry(1, 20, 14), add = (m: THREE.Material, sx: number, sy: number, sz: number, x: number, h: number, z: number) => { const o = new THREE.Mesh(s, m); o.scale.set(sx, sy, sz); o.position.set(x, h, z); g.add(o); return o; };
       add(y, 0.85, 0.62, 1.05, 0, -0.3, 0); add(y, 0.55, 0.55, 0.55, 0, 0.55, 0.45); add(y, 0.3, 0.3, 0.4, 0, 0.0, -0.95); add(phong(0xff8a2a), 0.27, 0.1, 0.28, 0, 0.45, 0.98); add(y, 0.18, 0.3, 0.5, 0.8, -0.15, -0.05); add(y, 0.18, 0.3, 0.5, -0.8, -0.15, -0.05); const k = phong(0x33262e, { shininess: 100 }); add(k, 0.08, 0.1, 0.05, 0.22, 0.68, 0.92); add(k, 0.08, 0.1, 0.05, -0.22, 0.68, 0.92); }
-    g.traverse((c) => { c.castShadow = c.receiveShadow = true; }); const rim = g.userData.rim = g.clone(); rim.traverse((c) => { c.castShadow = c.receiveShadow = false; }); g.add(rim); this.scene.add(g); return g;
+    g.traverse((c) => { c.castShadow = c.receiveShadow = true; }); const rim = g.userData.rim = g.clone(); g.userData.tops = top ? [top, rim.children[0]] : []; rim.traverse((c) => { c.castShadow = c.receiveShadow = false; }); g.add(rim); this.scene.add(g); return g;
+  }
+  // Tán ô khép lại khi cua cầm đi bộ, bung ra khi rơi: nhìn là biết lúc nào đang lượn.
+  private umbrella(b: Body, o: THREE.Object3D) {
+    const c = this.w.crabs.find((q) => q.carry === b), lie = !b.held && b.grounded, u = o.userData, k = 0.16;
+    u.open = (u.open ?? 1) + ((c && c.grounded ? 0.42 : 1) - (u.open ?? 1)) * 0.25; for (const t of u.tops as THREE.Object3D[]) t.scale.set(u.open, 1.9 - 0.9 * u.open, u.open);
+    const m = c ?? b, x = lie ? 0 : m.vz * 0.05, z = lie ? 1.15 : b === this.w.prize ? 0.09 * Math.sin(this.time * 1.7) - 0.24 : -m.vx * 0.05;
+    o.rotation.x = u.rx = (u.rx ?? 0) + (x - (u.rx ?? 0)) * k; o.rotation.z = u.rz = (u.rz ?? 0) + (z - (u.rz ?? 0)) * k; o.position.y += c ? 0.34 : 0.3 * Math.max(0, u.rz - 0.4) / 0.75;   // cầm cao lên cho thấy mắt cua; nằm đất thì tán không lún
+  }
+  // ---------- Vòi phun ----------
+  // Một tấm cuộn tròn: phần dưới là cột nước chạy lên, phần trên lật ra ngoài thành cái mũ, đúng chỗ cua ngồi được.
+  private jetMesh() {
+    const g = new THREE.PlaneGeometry(1, 1, 28, 26), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: this.seaU.t, H: { value: 0 }, sand: { value: 0 } },
+      vertexShader: `uniform float t,H; varying vec2 q; varying float k;
+        void main(){ float a=uv.x*6.28318, s=uv.y; k=max(0.,(s-.74)/.26); float up=min(1.,s/.74), y, r;
+          float wob=.05*sin(a*3.+t*7.-up*H*2.6)+.03*sin(a*5.-t*11.+up*H*4.);
+          if(k<=0.){ y=mix(-.75,H,up); r=mix(.5,.3,smoothstep(0.,.8,up))+wob; }
+          else { r=.3+.62*sin(k*1.45)+wob*(1.+k); y=H+.2*sin(k*2.6)-min(H+.2,1.15)*k*k*(.85+.15*sin(a*4.+t*3.)); }
+          q=vec2(a,k<=0.?y:H+k*1.1); gl_Position=projectionMatrix*modelViewMatrix*vec4(cos(a)*r,y,sin(a)*r,1.); }`,
+      fragmentShader: `uniform float t,H,sand; varying vec2 q; varying float k;
+        float hs(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+        float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float n=6.;return mix(mix(hs(vec2(mod(i.x,n),i.y)),hs(vec2(mod(i.x+1.,n),i.y)),f.x),mix(hs(vec2(mod(i.x,n),i.y+1.)),hs(vec2(mod(i.x+1.,n),i.y+1.)),f.x),f.y);}
+        void main(){ float a=q.x/6.28318*6.; float n=ns(vec2(a,q.y*1.5-t*6.)), f=ns(vec2(a+n,q.y*4.-t*9.));
+          vec3 c=mix(vec3(.16,.68,.74),vec3(.55,.90,.86),n); c=mix(c,vec3(.80,.62,.40),sand*.75);
+          float w=smoothstep(.62,.72,f*.55+n*.45+k*.3+smoothstep(.55,0.,q.y)*.2); c=mix(c,mix(vec3(1.),vec3(.93,.80,.58),sand),w);
+          float al=max(.62,w*.95); if(k>0.&&n*.6+f*.4<k*k*.95-.08) discard; gl_FragColor=vec4(c,al);
+          #include <colorspace_fragment>
+        }` });
+    const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 2; this.scene.add(o); return o;
+  }
+  private syncJets(dt: number) {
+    for (const [o, m] of this.jets) if (o.jet <= T.m_JetMin || !this.w.holes.includes(o)) { m.visible = false; this.jets.delete(o); this.spare.push(m); }
+    for (const o of this.w.holes) {
+      if (o.jet <= T.m_JetMin) continue; let m = this.jets.get(o); if (!m) { m = this.spare.pop() ?? this.jetMesh(); this.jets.set(o, m); m.visible = true; m.userData.t = (m.material as THREE.ShaderMaterial).uniforms.H.value = 0; } const u = (m.material as THREE.ShaderMaterial).uniforms; let H = T.m_JetLift * o.jet;
+      m.userData.t += dt;
+      for (const b of this.w.balls) if (!b.held && !b.hidden && b.r > 0.4 && Math.hypot(b.x - o.x, b.z - o.z) < 0.6) H = Math.min(H, Math.max(0.1, b.y - b.r - o.y + 0.15));   // viên nằm trên thì cột nước dừng ở bụng viên
+      u.H.value += (H - u.H.value) * Math.min(1, 9 * dt); u.sand.value = Math.max(0, 1 - m.userData.t / 0.9); m.position.set(o.x, o.y, o.z);
+      if (Math.random() < dt * 26) this.puff(o.x, o.y + u.H.value, o.z, 1, 2, 0.07, m.userData.t < 0.8 ? 0xd9b07a : 0xf2fdff, 1); if (Math.random() < dt * 12) { const a = Math.random() * 6.28; this.puff(o.x + Math.cos(a) * 0.8, o.y + 0.15, o.z + Math.sin(a) * 0.8, 1, 0.9, 0.06, 0xf2fdff, 1.2); }
+    }
+  }
+  // Chấm tối ngay dưới chân khi ở trên cao, để biết sẽ rơi xuống đâu.
+  private landing() {
+    const c = this.w.crabs[0], g = Math.max(this.height(c.x, c.z), this.w.water.level(c.x, c.z)), up = c.hidden || c.grounded || c.state !== 'di' ? 0 : c.y - c.r - g; this.spot.visible = up > 1.2; if (!this.spot.visible) return;
+    this.w.terrain.normal(c.x, c.z, V); this.spot.position.set(c.x, g + 0.06, c.z); this.spot.quaternion.setFromUnitVectors(S.set(0, 1, 0), V); this.spot.scale.setScalar(0.34 + 0.05 * Math.min(4, up)); (this.spot.material as THREE.MeshBasicMaterial).opacity = Math.min(0.34, (up - 1.2) * 0.5);
   }
   private syncToys(al: number) {
-    const w = this.w; if (!this.raftMesh) { this.raftMesh = this.makeRaft(); this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); this.scene.add(this.ghost); }
+    const w = this.w; if (!this.raftMesh) { this.raftMesh = this.makeRaft(); this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); this.scene.add(this.ghost); const g = new THREE.CircleGeometry(1, 24); g.rotateX(-Math.PI / 2); this.spot = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x4a2c1d, transparent: true, depthWrite: false })); this.spot.renderOrder = 2; this.scene.add(this.spot); }
     for (const [b, o] of this.toys) if (!w.balls.includes(b)) { this.scene.remove(o); this.toys.delete(b); }
-    for (const b of w.balls) { if (!b.toy) continue; let o = this.toys.get(b); if (!o) this.toys.set(b, o = this.makeToy(b.toy)); o.visible = !b.hidden; o.position.set(b.px + (b.x - b.px) * al, b.py + (b.y - b.py) * al, b.pz + (b.z - b.pz) * al); const q = 1 - b.squash; o.scale.set(b.r / Math.sqrt(q), b.r * q, b.r / Math.sqrt(q)); o.rotation.x = 0; if (b.toy === 'bong') o.quaternion.set(b.qx, b.qy, b.qz, b.qw); else { if (Math.hypot(b.vx, b.vz) > 0.6) { let d = Math.atan2(b.vx, b.vz) - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * 0.08; } o.rotation.z = Math.sin(this.time * 2.2) * 0.12 * b.sub; } }
+    for (const b of w.balls) { if (!b.toy) continue; let o = this.toys.get(b); if (!o) this.toys.set(b, o = this.makeToy(b.toy)); o.visible = !b.hidden; o.position.set(b.px + (b.x - b.px) * al, b.py + (b.y - b.py) * al, b.pz + (b.z - b.pz) * al); const q = 1 - b.squash; o.scale.set(b.r / Math.sqrt(q), b.r * q, b.r / Math.sqrt(q)); o.rotation.x = 0; if (b.toy === 'o') this.umbrella(b, o); else if (b.toy === 'bong') o.quaternion.set(b.qx, b.qy, b.qz, b.qw); else { if (Math.hypot(b.vx, b.vz) > 0.6) { let d = Math.atan2(b.vx, b.vz) - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * 0.08; } o.rotation.z = Math.sin(this.time * 2.2) * 0.12 * b.sub; } }
     const r = w.raft; this.raftMesh.visible = !!r; if (r) { this.raftMesh.position.set(r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pz + (r.z - r.pz) * al); Q.set(r.qx, r.qy, r.qz, r.qw); this.raftMesh.quaternion.slerp(Q, 0.5); }
     // Bóng mờ cho biết viên đang bê sẽ hít vào đâu nếu đứng lại và thả.
     const c = w.crabs[0], b = c.carry, s = b && !b.toy && b.wet > 0.55 ? w.slot(c.x + c.dirX * (c.r + b.r + 0.08), c.z + c.dirZ * (c.r + b.r + 0.08), b.r, 1.1) : null; this.ghost.visible = !!s; if (s && b) { this.ghost.position.set(s.x, s.y, s.z); this.ghost.scale.setScalar(b.r * (0.95 + 0.05 * Math.sin(this.time * 6))); }
@@ -216,6 +268,8 @@ export class View {
       if (e.type === 'land' || e.type === 'knockball') { this.puff(e.x, gy + 0.1, e.z, Math.min(16, 3 + e.power * 1.5 | 0), 1 + e.power * 0.18, 0.06 + e.r * 0.06); if (e.r > 0.6) this.shake = Math.max(this.shake, Math.min(0.3, e.power * 0.02) * T.m_CamShake); }
       else if (e.type === 'hole') { this.puff(e.x, e.y + 0.1, e.z, 22, 2.6, 0.09, 0xf3d79f, 1.6); this.puff(e.x, e.y + 0.1, e.z, 10, 1.6, 0.07, 0xc99b62, 1.8); }
       else if (e.type === 'spit') this.puff(e.x, e.y + 0.1, e.z, 14, 2.2, 0.08, 0xf3d79f, 1.8);
+      else if (e.type === 'jet') { this.puff(e.x, e.y + 0.1, e.z, 20, 3, 0.1, 0xc99b62, 1.9); this.puff(e.x, e.y + 0.1, e.z, 12, 2.4, 0.08, 0xf2fdff, 1.9); }
+      else if (e.type === 'prize') this.puff(e.x, e.y + 1, e.z, 14, 2, 0.06, 0xfff3b0, 1.2);
       else if (e.type === 'gulp' || e.type === 'thump' || e.type === 'set' || e.type === 'put') this.puff(e.x, e.y - (e.type === 'set' ? e.r : 0) + 0.1, e.z, 7, 1.2, 0.06, e.type === 'set' ? 0xb58a58 : 0xf3d79f);
       else if (e.type === 'burst') { this.puff(e.x, e.y, e.z, 26, 3.6, 0.11, 0xf2fdff, 1.3); this.puff(e.x, e.y, e.z, 10, 2.6, 0.09, 0xb58a58); this.shake = Math.max(this.shake, 0.25 * T.m_CamShake); }
       else if (e.type === 'splash') this.puff(e.x, gy + 0.2, e.z, 12, 1.8, 0.07, 0xf2fdff, 1.6);
@@ -248,8 +302,9 @@ export class View {
     const k = snap ? 1 : 1 - Math.exp(-5 * dt), kd = snap ? 1 : 1 - Math.exp(-1.8 * dt);
     this.lx += (vx * 0.28 - this.lx) * kd; this.lz += (vz * 0.28 - this.lz) * kd;
     this.focus.x += (x + this.lx - this.focus.x) * k; this.focus.y += (y + 0.5 - this.focus.y) * k * 0.7; this.focus.z += (z + this.lz - this.focus.z) * k;
-    const want = (T.m_CamDistance + big * 2.6 + spread * 0.75 + Math.hypot(vx, vz) * 0.12) * this.zoom; this.dist += (want - this.dist) * kd;
-    const ph = this.w.clock.phase; this.low2 += ((ph === 'rut' || ph === 'song' ? -0.1 : 0) - this.low2) * (snap ? 1 : 1 - Math.exp(-0.7 * dt)); const d = this.dist, p0 = Math.min(1.35, Math.max(0.12, T.m_CamPitch + this.pitch + this.low2)); let up = 0;
+    let air = 0; for (const c of cs) if (!c.ride && !c.grounded && !c.hidden) air = Math.max(air, c.y - this.height(c.x, c.z) - 2.4); this.high += (Math.min(3.5, Math.max(0, air)) - this.high) * kd;   // bay cao hơn một cú nhảy thì lùi ra và nhìn xuống nhiều hơn
+    const want = (T.m_CamDistance + this.high * 1.1 + big * 2.6 + spread * 0.75 + Math.hypot(vx, vz) * 0.12) * this.zoom; this.dist += (want - this.dist) * kd;
+    const ph = this.w.clock.phase; this.low2 += ((ph === 'rut' || ph === 'song' ? -0.1 : 0) - this.low2) * (snap ? 1 : 1 - Math.exp(-0.7 * dt)); const d = this.dist, p0 = Math.min(1.35, Math.max(0.12, T.m_CamPitch + this.pitch + this.low2 + this.high * 0.05)); let up = 0;
     // Có đá hay viên cát to che mất cua thì máy quay nhấc cao lên cho tới khi thấy cua.
     const by = this.height(BUCKET.x, BUCKET.z) - 0.4, block = (q: number, pail: boolean) => { const ex = Math.sin(this.yaw) * Math.cos(q), ey = Math.sin(q), ez = Math.cos(this.yaw) * Math.cos(q); const hit = (X: number, Y: number, Z: number, R: number) => { const ox = X - x, oy = Y - y - 0.3, oz = Z - z, t = Math.min(d, ox * ex + oy * ey + oz * ez); return t > R * 0.6 && (ox - ex * t) ** 2 + (oy - ey * t) ** 2 + (oz - ez * t) ** 2 < R * R; }; if (pail) return [0.8, 2.4, 3.6].some((h) => hit(BUCKET.x, by + h, BUCKET.z, 2.3)); return this.w.terrain.rocks.some((k) => hit(k.x, k.y, k.z, k.r)) || this.w.balls.some((b) => b.r > 0.75 && !b.held && !cs.some((c) => c.ride === b || c.pushing === b) && hit(b.x, b.y, b.z, b.r)); };
     while (up < 0.95 && p0 + up < 1.35 && block(p0 + up, false)) up += 0.12; this.duck += (up - this.duck) * (snap ? 1 : 1 - Math.exp(-3.5 * dt)); const p = Math.min(1.35, p0 + this.duck);
@@ -267,7 +322,7 @@ export class View {
   sync(dt: number) {
     const w = this.w; this.time += dt; const t = this.time; this.seaU.t.value = w.water.t; this.seaU.lv.value = w.water.sea;
     const im = this.marksTex.image as { data: Uint8Array }; if (im.data !== w.marks.data) im.data = w.marks.data;
-    this.marksTex.needsUpdate = true; if (this.ver !== w.terrain.version) this.reshape(); this.flowMesh(); this.syncToys(w.alpha); this.spray(dt);
+    this.marksTex.needsUpdate = true; if (this.ver !== w.terrain.version) this.reshape(); this.flowMesh(); this.syncToys(w.alpha); this.syncJets(dt); this.landing(); this.spray(dt);
     while (this.crabs.length < w.crabs.length) { const m = new CrabModel(COLORS[this.crabs.length]); this.scene.add(m.root); this.crabs.push(m); }
     this.crabs.forEach((m, i) => { const c = w.crabs[i]; m.root.visible = !!c && !c.hidden; m.root.rotation.x = m.root.rotation.z = 0; if (c) this.crabPose(m, c, dt, t); });
     this.babies.forEach((m, i) => { const b = w.babies[i]; m.root.rotation.x = m.root.rotation.z = 0; m.root.position.set(b.x, b.y + 0.42 * b.size, b.z); const sp = Math.hypot(b.vx, b.vz); m.update(dt, { mode: 'di', speed: sp / b.size * 0.6, yaw: b.look, t: t + i * 3, lookX: 0, lookY: -0.15, air: b.on || b.vy !== 0, happy: b.cheer > 0 }); });
@@ -310,7 +365,7 @@ export class View {
     else if (c.idle > 0.8) yaw = this.yaw + Math.sin(t * 0.3) * 0.35;
     m.want = yaw;
     const stuck = c.state === 'dinh', mode = c.state === 'di' || stuck ? (c.rest ? 'nam' : 'di') : c.state;
-    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, wave: c.waveT > 0, dig: c.digT > 0, heave: !!c.heave, snap: c.snapT > 0 ? 1 - c.snapT / T.m_SnapSeconds + 0.001 : 0, happy: stuck, air: stuck || !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
+    m.update(dt, { mode, speed: sp, yaw, pushing: !!c.pushing, carry: !!c.carry, umbrella: c.carry?.toy === 'o', wave: c.waveT > 0, dig: c.digT > 0, heave: !!c.heave, snap: c.snapT > 0 ? 1 - c.snapT / T.m_SnapSeconds + 0.001 : 0, happy: stuck, air: stuck || !c.grounded && !c.ride && c.coyote < 0 && c.state === 'di' && !(c.sub > 0.2), balance: c.ride ? (Math.sin(t * 9) * 0.4 + 0.01) * Math.min(1, 0.3 + sp / 5) : 0, tilt: c.ride ? -c.ox * 0.5 : 0, t, lookX: Math.sin(t * 0.7) * 0.25, lookY: c.ride ? 0.35 : 0 });
   }
   render() { this.r.render(this.scene, this.cam); }
 }

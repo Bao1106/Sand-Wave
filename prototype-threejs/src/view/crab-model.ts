@@ -26,7 +26,7 @@ function stretch(o: THREE.Mesh, ax: number, ay: number, az: number, bx: number, 
   o.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); o.scale.set(r, l, r); o.quaternion.setFromUnitVectors(UP, V.divideScalar(l));
 }
 
-export interface Pose { mode: string; speed: number; yaw: number; t: number; lookX: number; lookY: number; air?: boolean; pushing?: boolean; carry?: boolean; wave?: boolean; dig?: boolean; happy?: boolean; balance?: number; tilt?: number; heave?: boolean; snap?: number }
+export interface Pose { mode: string; speed: number; yaw: number; t: number; lookX: number; lookY: number; air?: boolean; pushing?: boolean; carry?: boolean; umbrella?: boolean; wave?: boolean; dig?: boolean; happy?: boolean; balance?: number; tilt?: number; heave?: boolean; snap?: number }
 interface Eye { g: THREE.Group; e: THREE.Group; p: THREE.Group; lid: THREE.Mesh; s: number }
 interface Leg { s: number; i: number; a: THREE.Mesh; b: THREE.Mesh }
 interface Claw { g: THREE.Group; arm: THREE.Mesh; f1: THREE.Mesh; f2: THREE.Mesh; s: number; x: number; y: number; z: number }
@@ -99,6 +99,7 @@ export class CrabModel {
       if (p.carry) { x = 0.36 * c.s; y = 0.62; z = 0.05; r = 0.1 * c.s; }
       if (p.air || p.mode === 'nga' || p.happy) { x = 0.68 * c.s; y = 0.45 + Math.sin(t * 16 + c.s) * 0.06; z = 0.1; r = -0.5 * c.s; }
       if (p.balance) { x = 0.8 * c.s; y = 0.2 + p.balance * c.s * 0.35; z = 0.05; r = -0.9 * c.s; }
+      if (p.umbrella) { x = 0.1 * c.s; y = 0.72 + 0.09 * c.s; z = -0.14; r = 0; }
       if (p.wave) { x = 0.6 * c.s; y = 0.6; z = 0.15; r = Math.sin(t * 13) * 0.45 - 0.15 * c.s; }
       if (p.dig) { x = 0.3 * c.s; y = -0.22 + Math.sin(t * 26 + c.s * 1.57) * 0.16; z = 0.45; r = Math.PI * 0.8; }
       if (p.heave) { x = 0.36 * c.s; y = -0.02 + Math.sin(t * 60 + c.s) * 0.02; z = 0.52; r = 0; }
