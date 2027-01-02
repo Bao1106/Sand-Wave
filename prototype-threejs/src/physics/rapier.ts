@@ -5,7 +5,7 @@ import { BUCKET, NX, NZ, X0, X1, Z0, Z1 } from '../rules/terrain.ts';
 import type { Terrain } from '../rules/terrain.ts';
 import type { Body, PhysicsPort } from '../rules/body.ts';
 
-interface Rec { rb: RAPIER.RigidBody; col: RAPIER.Collider; r: number; m: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; sleep: boolean; parked: boolean }
+interface Rec { rb: RAPIER.RigidBody; col: RAPIER.Collider; r: number; m: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; sleep: boolean; parked: boolean; e: number }
 export class RapierPhysics implements PhysicsPort {
   static async create() { await RAPIER.init(); return new RapierPhysics(); }
   private world = new RAPIER.World({ x: 0, y: -T.m_Gravity, z: 0 }); private recs = new Map<Body, Rec>(); private ground: RAPIER.Collider | null = null; private rocks: RAPIER.Collider[] = [];
@@ -19,7 +19,7 @@ export class RapierPhysics implements PhysicsPort {
     const cd = (raft ? RAPIER.ColliderDesc.roundCuboid(1.45, 0.08, 0.55, 0.1) : RAPIER.ColliderDesc.ball(b.r)).setMass(b.m).setRestitution(crab || raft ? 0 : b.toy === 'bong' ? 0.72 : b.toy ? 0.3 : T.m_BallBounce).setFriction(crab ? 0 : 0.9);
     cd.setFrictionCombineRule(crab ? RAPIER.CoefficientCombineRule.Min : RAPIER.CoefficientCombineRule.Average).setRestitutionCombineRule(crab ? RAPIER.CoefficientCombineRule.Min : RAPIER.CoefficientCombineRule.Max);
     this.back.set(rb.handle, b);
-    this.recs.set(b, { rb, col: this.world.createCollider(cd, rb), r: b.r, m: b.m, x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, sleep: b.asleep, parked: false });
+    this.recs.set(b, { rb, col: this.world.createCollider(cd, rb), r: b.r, m: b.m, x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, sleep: b.asleep, parked: false, e: T.m_BallBounce });
   }
   clear() { for (const r of this.recs.values()) this.world.removeRigidBody(r.rb); this.recs.clear(); this.back.clear(); }
   enable(b: Body, on: boolean) { const r = this.recs.get(b); if (r) { r.rb.setEnabled(on); r.x = NaN; if (on && b.kind !== 'crab') r.rb.setRotation({ x: b.qx, y: b.qy, z: b.qz, w: b.qw }, true); } }
@@ -42,6 +42,7 @@ export class RapierPhysics implements PhysicsPort {
       const r = this.recs.get(b)!;
       if (b.parked !== r.parked) { r.parked = b.parked; r.rb.setBodyType(b.parked ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, true); r.x = b.parked ? r.x : NaN; r.sleep = false; }
       if (b.kind === 'ball' && Math.abs(b.r - r.r) > r.r * 0.01) { r.col.setRadius(b.r); r.r = b.r; }
+      const e = b.bouncy ? T.m_Bounce : T.m_BallBounce; if (b.kind === 'ball' && !b.toy && e !== r.e) { r.col.setRestitution(e); r.e = e; }
       if (Math.abs(b.m - r.m) > r.m * 0.01) { r.col.setMass(b.m); r.m = b.m; }
       if (b.x !== r.x || b.y !== r.y || b.z !== r.z) { r.rb.setTranslation(b, true); r.x = b.x; r.y = b.y; r.z = b.z; }   // kể cả gạch đứng yên: vừa đặt xuống là phải có khối thật ở đó
       if (b.asleep) continue;
@@ -61,7 +62,7 @@ export class RapierPhysics implements PhysicsPort {
   private none = { ny: 0, on: null }; private foot: { ny: number; on: Body | null } = { ny: 0, on: null };
   footing(b: Body): { ny: number; on: Body | null } {
     const o = this.ray.origin; o.x = b.x; o.y = b.y; o.z = b.z;
-    const none = this.none, hit = this.world.castRayAndGetNormal(this.ray, b.r * 1.35 + 0.08, true, undefined, undefined, undefined, this.recs.get(b)!.rb);
+    const none = this.none, hit = this.world.castRayAndGetNormal(this.ray, (b.r + 0.07) / 0.45, true, undefined, undefined, undefined, this.recs.get(b)!.rb);
     if (!hit) return none; const n = hit.normal.y, p = hit.collider.parent(); this.foot.ny = hit.timeOfImpact * n <= b.r + 0.07 ? n : 0; this.foot.on = p ? this.back.get(p.handle) ?? null : null; return this.foot;
   }
 }

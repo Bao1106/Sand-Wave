@@ -11,7 +11,7 @@ for (const [toy, r, need] of [['vit', .36, 'm_StickSmall'], ['bong', .55, 'm_Sti
   const w = mk(), R = T[need] + (big ? .05 : -.08), b = shove(w, R), o = w.addToy(toy, ahead(R) + r, 4, r); run(w, .8, () => { if (!w.stuck.length) b.vx = 4; });
   assert.equal(w.stuck.length === 1 && o.held, big, `${toy} với viên ${R.toFixed(2)}`);
 }
-{ const w = mk(), f = w.addRaft(1.6, 4), b = shove(w, 1.3); run(w, .8, () => { if (!f.held) b.vx = 4; }); assert.ok(f.held, 'viên to dính dép'); }
+for (const big of [false, true]) { const w = mk(), f = w.addRaft(1.6, 4), b = shove(w, T.m_StickMedium + (big ? .05 : -.08)); run(w, .8, () => { if (!f.held) b.vx = 4; }); assert.equal(f.held, big, 'viên vừa mới dính được dép'); }
 { // dính rồi thì đi theo viên cát, nổ thì văng ra hết, cát không mất
   const w = mk(), b = shove(w, .8), o = w.addToy('vit', ahead(.8) + .36, 4, .36), n = w.sand, log = run(w, 1.5, () => { b.vx = 4; });
   assert.ok(log.includes('stick') && log.includes('quack')); assert.ok(Math.abs(Math.hypot(o.x - b.x, o.y - b.y, o.z - b.z) - b.r - .2) < .02);

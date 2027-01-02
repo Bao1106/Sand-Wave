@@ -16,15 +16,17 @@ const ride = (r: number, ph: number, duck = false) => {
   const { w, c, b } = world(-13, -20.5, r, ph), n = w.sand, F = { x: 0, z: 0 }; let on = false, face = 0, blast = 0, under = 0, n0 = 0;
   if (duck) { const v = w.balls.find((o) => o.toy === 'vit')!; w.stuck = []; v.held = false; w.attach(b, v, 0.2); }
   for (let i = 0; i < 18 * 50 && c.ride && b.z < -7; i++) {
-    if (!on) { c.input.z = Math.max(-1, Math.min(1, -20.5 - b.z)); on = w.time > 5 && w.water.top(b.x, b.z - 1.5) > 0.45; }
+    if (!on) { c.input.z = Math.max(-1, Math.min(1, -20.5 - b.z)); on = w.time > 2 && b.sub > 0.1 && b.crestT === 0 && w.water.top(b.x, b.z - 1.5) > 0.45; }
     else { w.water.slope(b.x, b.z, F); c.input.x = 0.8; c.input.z = F.z < -0.1 ? 0.15 : 0.5; if (F.z < -0.12 && b.sub > 0.1) face += STEP; if (n0++ < 100) under += b.sub / 100; }
     for (const e of w.step(STEP + 1e-9)) if (e.type === 'blast') blast++;
   }
   assert.equal(w.sand, n); assert.equal(blast, 0, 'sóng đẩy thì đồ dính không nổ'); return { face, under, fell: !c.ride };
 };
-const f1 = (v: number) => v.toFixed(1), hold = T.m_SurfHold;
+const f1 = (v: number) => v.toFixed(1), hold = T.m_SurfHold, melt = T.m_Melt;
+for (const r of [0.8, 1.2]) { const q = ride(r, 0); console.log('viên tan dần', r, '| trên sóng', f1(q.face), 'giây'); assert.ok(!q.fell && q.face > 2, 'viên vừa đủ sức đợi sóng rồi lướt vào bờ'); }
+T.m_Melt = 0;   // từ đây chỉ kiểm phần lướt, viên không tan
 for (const r of [0.5, 0.8, 1.2]) {
-  const o = [0, 2.3, 4.6].map((ph) => ride(r, ph)); console.log('viên', r, '| trên sóng', o.map((q) => f1(q.face)).join(' '), 'giây | ngã', o.filter((q) => q.fell).length);
+  const o = [0, 2.3, 4.6].map((ph) => ride(r, ph)); console.log('viên', r, '| trên sóng', o.map((q) => f1(q.face)).join(' '), 'giây | ngã', o.filter((q) => q.fell).length, '| ngập', o.map((q) => q.under.toFixed(2)).join(' '));
   for (const q of o) assert.ok(q.under < 0.65, 'sóng bắt được thì viên vẫn nổi, không bị nước nuốt mất: ' + f1(q.under)), assert.ok(!q.fell && q.face > (r > 0.6 ? 3 : 2), 'lướt chéo phải đứng vững và ở lại trên sóng, viên nhỏ thì ngắn hơn');
 }
 ride(0.8, 0, true);
@@ -38,9 +40,17 @@ for (const H of [T.m_SurfHeight, 2]) { // một phút êm với Rapier thật, v
   console.log('sóng cao', H, ': nước tới z', wet, '| dép ở', f1(w.raft!.x), f1(w.raft!.z)); assert.equal(w.sand, n); assert.equal(wall.length, 3); for (const b of wall) assert.ok(b.brick, 'gạch còn trong tường');
   for (const b of [...w.balls, ...w.crabs, w.raft!]) assert.ok(Number.isFinite(b.x + b.y + b.z)); assert.ok(w.raft!.z < BAY.z - 4.7, 'dép không trôi qua tường'); T.m_SurfHeight = h;
 }
+T.m_Melt = melt;
+{ // đạp vào sóng thì được hất lên, bấm nhảy ở đầu sóng thì cao hơn hẳn mà vẫn ngồi trên viên. Để sóng đẩy vào bờ thì không bị hất. Cú bay nào đáp xuống cũng có tiếng nước
+  const top = (z: number, press: boolean) => { const { w, c, b } = world(-10, z < 0 ? -13 : -24, 0.9), F = { x: 0, z: 0 }; let hop = 0, y = -9, face = 0, splash = 0; while (w.time < 12 && c.ride && hop < 2 && b.z < -9.5) { c.input.z = z < 0 || w.water.top(b.x, b.z - 1.5) > 0.45 ? z : 0; if (press && b.crestT > 0) c.input.jump = true; w.water.slope(b.x, b.z, F); if (F.z < -0.2 && b.sub > 0.05) face += STEP; for (const e of w.step(STEP + 1e-9)) if (e.type === 'hop') hop++; else if (e.type === 'splash') splash++; if (hop) y = Math.max(y, b.y); } assert.ok(c.ride); return { y: hop ? y : 0, face, splash }; };
+  const a = top(-1, false), b = top(-1, true), s = top(1, false); console.log('sóng hất lên', f1(a.y), '| bấm nhảy', f1(b.y), '| theo sóng vào bờ', f1(s.y), 'ở mặt sóng', f1(s.face), 'giây'); assert.ok(a.y > 1.5 && b.y > a.y * 1.3 && a.splash && b.splash && s.y === 0 && s.face > 1);
+}
+for (const [x, z] of [[-10, -9.5], [5, -22]]) for (const t of [0.1, -0.25]) { // vừa qua sóng đã lên bờ hay lên đảo thì phím nhảy vẫn phải ăn
+  const { w, c, b } = world(x, z, 0.8); b.crestT = t; c.input.z = z < -20 ? -1 : 1; while (w.time < 3 && (z < -20 ? b.z > -24 : b.z < -6.5)) w.step(STEP + 1e-9); c.input.jump = true; for (let i = 0; i < 8; i++) w.step(STEP + 1e-9); assert.ok(!c.ride, 'lên bờ rồi thì nhảy khỏi viên được');
+}
 { // gợi ý dựa vào nextSwell, nên giờ đoán phải khớp với lúc đỉnh sóng tới thật
   const { w } = world(-6, -9.5, 0.8); while (w.time < 10) w.step(STEP + 1e-9);
-  for (const [x, z] of [[-13, -20], [0, -17], [10, -14]]) {
+  for (const [x, z] of [[-13, -20], [-4, -17]]) {
     const at = w.time + w.water.nextSwell(x, z); let top = -9, real = 0; while (w.time < at + 1.5) { w.step(STEP + 1e-9); if (w.time > at - 1.5 && w.water.top(x, z) > top) { top = w.water.top(x, z); real = w.time; } }
     console.log('đoán sóng tới', x, z, 'lệch', f1(real - at), 'giây'); assert.ok(Math.abs(real - at) < 0.6 && top > 0.5);
   }

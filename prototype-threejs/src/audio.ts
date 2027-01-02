@@ -2,6 +2,7 @@
 import { T } from './tuning.ts';
 import type { World } from './rules/world.ts';
 import type { GameEvent } from './rules/body.ts';
+const FAR = 25;   // lỗ phun ngoài đảo phun suốt, đứng trên bãi thì không nghe
 export class Sound {
   on = true; private c: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private wetBus!: GainNode;
   private seaG!: GainNode; private rollG!: GainNode; private rollF!: BiquadFilterNode; private jetG!: GainNode; private jetF!: BiquadFilterNode; private musicG!: GainNode; private strings: AudioBuffer[] = []; private next = 0; private beat = 0; private stepT = 0; music = 1;
@@ -34,7 +35,8 @@ export class Sound {
   events(ev: GameEvent[], x: number, z: number) {
     if (!this.c) return;
     for (const e of ev) {
-      const near = 1 / (1 + Math.hypot(e.x - x, e.z - z) * 0.12), big = Math.min(1.4, e.r);
+      const far = Math.hypot(e.x - x, e.z - z); if (far > FAR && e.type.startsWith('jet')) continue;
+      const near = 1 / (1 + far * 0.12), big = Math.min(1.4, e.r);
       switch (e.type) {
         case 'land': { const g = Math.min(0.5, e.power * 0.05) * near; this.tone('sine', 190 - big * 70, 48, 0.12 + big * 0.12, g); this.burst(900 - big * 350, 0.12 + big * 0.1, g * 0.7); break; }
         case 'dig': this.burst(1300, 0.7, 0.16, 'bandpass'); break;
@@ -44,6 +46,10 @@ export class Sound {
         case 'jet': this.tone('sine', 70, 260, 0.35, 0.34 * near); this.burst(900, 0.5, 0.4 * near, 'bandpass'); break;
         case 'jet-off': for (let i = 0; i < 3; i++) this.tone('sine', 300 - i * 60, 170 - i * 35, 0.1, 0.1 * near, i * 0.13); break;
         case 'prize': for (let i = 0; i < 4; i++) this.tone('triangle', [523, 659, 784, 1047][i], [523, 659, 784, 1047][i], 0.22, 0.1, i * 0.08); this.burst(2400, 0.12, 0.12, 'highpass'); break;
+        case 'hop': this.burst(1900, 0.4, 0.22 * near, 'bandpass'); this.tone('triangle', 200 + e.power * 14, 420 + e.power * 45, 0.28, 0.1 * near); break;
+        case 'boing': this.tone('sine', 150, 150 + e.power * 45, 0.24, 0.24 * near); this.tone('triangle', 300, 300 + e.power * 80, 0.18, 0.07 * near, 0.03); break;
+        case 'crumble': this.burst(700, 0.45, 0.35 * near); this.tone('sine', 260, 90, 0.3, 0.16 * near); break;
+        case 'swoop': this.burst(1800, 0.45, 0.22, 'bandpass'); this.tone('triangle', 330, 990, 0.35, 0.12); break;
         case 'thump': this.tone('sine', 120, 60, 0.14, 0.4); break;
         case 'set': this.tone('sine', 210, 120, 0.09, 0.22 * near); this.burst(800, 0.08, 0.16 * near); break;
         case 'put': this.burst(700, 0.1, 0.14 * near); break;
@@ -77,7 +83,7 @@ export class Sound {
     this.seaG.gain.setTargetAtTime((0.05 + 0.035 * Math.sin(w.time * 0.7) + 0.02 * Math.sin(w.time * 0.31)) * (p.z < 0 ? 1.5 : 1) * loud, t, ph === 'rut' ? 1.5 : 0.4);
     let best = 0, r = 0.5; for (const b of w.balls) { if (b.held || !b.grounded || b.asleep) continue; const v = Math.min(1, b.speed / 8) * Math.sqrt(b.r) / (1 + Math.hypot(b.x - p.x, b.z - p.z) * 0.13); if (v > best) { best = v; r = b.r; } }
     this.rollG.gain.setTargetAtTime(best * 0.75, t, 0.06); this.rollF.frequency.setTargetAtTime(330 / Math.max(0.25, r) * (0.8 + best * 0.5), t, 0.08);
-    let jet = 0, jh = 0; for (const o of w.holes) if (o.jet > T.m_JetMin) { const v = Math.min(1, 0.4 + o.jet) / (1 + Math.hypot(o.x - p.x, o.z - p.z) * 0.14); if (v > jet) { jet = v; jh = o.jet; } }
+    let jet = 0, jh = 0; for (const o of w.holes) if (o.jet > T.m_JetMin && Math.hypot(o.x - p.x, o.z - p.z) < FAR) { const v = Math.min(1, 0.4 + o.jet) / (1 + Math.hypot(o.x - p.x, o.z - p.z) * 0.14); if (v > jet) { jet = v; jh = o.jet; } }
     this.jetG.gain.setTargetAtTime(jet * 0.4, t, 0.12); this.jetF.frequency.setTargetAtTime(1100 + 900 * jh, t, 0.15);
     const sp = Math.hypot(p.vx, p.vz); this.stepT -= dt * sp; if (sp > 1 && p.grounded && !p.ride && p.state === 'di' && this.stepT < 0) { this.stepT = 0.62; this.burst(2600, 0.03, 0.035, 'highpass'); }
     this.musicG.gain.setTargetAtTime(0.24 * this.music, t, 0.8);

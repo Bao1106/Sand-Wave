@@ -1,5 +1,5 @@
 // Những chỗ năm người chơi thử bị mắc, dựng lại từng cái.
-import { World, STEP } from '../src/rules/world.ts'; import { RapierPhysics } from '../src/physics/rapier.ts'; import { BAY } from '../src/rules/terrain.ts';
+import { World, STEP } from '../src/rules/world.ts'; import { RapierPhysics } from '../src/physics/rapier.ts'; import { BAY, Z0 } from '../src/rules/terrain.ts';
 const phys = await RapierPhysics.create(), F = (v: number) => v.toFixed(2);
 const mk = (empty = true) => { const w = new World(phys); w.reset(empty); return w; };
 const run = (w: World, s: number, f?: () => void) => { for (let i = 0; i < s * 50; i++) { f && f(); w.step(STEP + 1e-9); } };
@@ -11,4 +11,4 @@ const put = (w: World, x: number, z: number) => { const c = w.crabs[0]; c.x = x;
 { const w = mk(false), c = w.crabs[0], v = w.balls.find((b) => b.toy === 'vit')!, r = w.raft!; w.stuck = []; put(w, r.x + 1.6, r.z + 1.3); c.dirX = -.75; c.dirZ = -.66; v.held = true; v.parked = v.asleep = false; phys.enable(v, false); c.carry = v; run(w, .3); c.input.grab = true; let m = 0; run(w, .5, () => { m = Math.max(m, Math.hypot(v.vx, v.vy, v.vz)); }); console.log('5. đứng yên đặt vịt lên dép: vịt bị bắn với tốc độ', F(m), 'cách cua', F(Math.hypot(v.x - c.x, v.z - c.z))); }
 { const w = mk(); const a = w.addBall(-11, -5, .62), b = w.addBall(-11, -6.2, .62); a.wet = b.wet = 1; w.unpark(a); w.unpark(b); run(w, 1.5); const z = a.z, c = put(w, -11, a.z + 1.2); c.input.z = -1; run(w, 1); console.log('6. hai viên ướt to nằm cạnh nhau (gạch', a.brick, b.brick, '): đẩy 1 giây đi', F(z - a.z)); }
 { const w = mk(false); const c = put(w, 17, 11); c.input.z = 1; run(w, 2.5); console.log('7. đi thẳng vào cái xô (z 14.5): dừng ở z', F(c.z), 'x', F(c.x)); }
-{ const w = mk(); w.skipPhase(); w.clock.t = 29.9; run(w, 75); let film = 0; for (let k = 0; k < w.water.depth.length; k++) { const z = -26 + (((k / 88) | 0) + .5) * .5; if (z > -7 && w.water.depth[k] > .012 && w.water.depth[k] < .1) film++; } console.log('8. màng nước mỏng còn trên cát sau sóng:', film, 'ô'); }
+{ const w = mk(); w.skipPhase(); w.clock.t = 29.9; run(w, 75); let film = 0; for (let k = 0; k < w.water.depth.length; k++) { const z = Z0 + (((k / 88) | 0) + .5) * .5; if (z > -7 && w.water.depth[k] > .012 && w.water.depth[k] < .1) film++; } console.log('8. màng nước mỏng còn trên cát sau sóng:', film, 'ô'); }

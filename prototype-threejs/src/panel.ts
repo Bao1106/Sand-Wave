@@ -1,6 +1,6 @@
 import { GROUPS, DEFAULTS, T } from './tuning.ts';
 import type { Key } from './tuning.ts';
-const SAVE = 'sand-wave-tuning-2';
+const SAVE = 'sand-wave-tuning-3';
 export interface PanelActions { reset(): void; more(): void; phase(): void; stats(): string[] }
 export class Panel {
   private live: HTMLElement; private el: HTMLElement; private a: PanelActions;

@@ -1,11 +1,13 @@
 // Hình bãi biển, giữ trong một lưới độ cao. Biển ở phía z âm, cồn cát ở phía z dương.
 // Vật lý, nước, hình vẽ đều đọc cùng lưới này, nên đào một hố là mọi thứ cùng thấy.
-export const X0 = -22, X1 = 22, Z0 = -26, Z1 = 26, CELL = 0.25;
+export const X0 = -22, X1 = 22, Z0 = -44, Z1 = 26, CELL = 0.25;
 export const NX = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL;
 export const SHORE = -8;        // nơi mặt cát cao bằng mặt biển lúc êm
 export const SEAWEED_Z = 7.6;   // vạch rong biển, sóng không vượt qua
 export const DUNE = { x: -8.5, z: 13, r: 11.5, h: 5.2 };
 export const BAY = { x: 6.5, z: 1.8, r: 4.7, gap: 2.5 }; // sân trũng sau cửa vịnh, khe rộng 5 đơn vị
+// Hòn đảo ngoài khơi. top là mặt đảo. Hai lỗ phun nằm hai bên, chồng đá phía sau, con diều mắc ở giữa phía trên.
+export const ISLE = { x: 5, z: -30, r: 8, top: 1.2, vents: [[-1.7, 0.5], [1.7, 0.5]], cairn: -2.1, kite: { x: 5, y: 6.2, z: -29.6 } };
 // Cái xô đầy cát: đứng lên được, ném đồ vào được. top là mặt cát trong xô, rim là miệng xô.
 export const BUCKET = { x: 17, z: 14.5, r: 2.05, top: 2.5, rim: 3.35 };
 export interface Rock { x: number; y: number; z: number; r: number }
@@ -15,8 +17,11 @@ export const HOLE_R = 0.82, HOLE_D = 1.15;
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bump = (d2: number) => Math.exp(-d2);
 
+// Đang ở trên đảo tới mức nào: 0 là ngoài biển, 1 là giữa đảo. Phía quay vào bờ thoải hơn để đẩy viên cát lên được.
+export const isle = (x: number, z: number) => smooth(ISLE.r, 2.8, Math.hypot(x - ISLE.x, (z - ISLE.z) * (z > ISLE.z ? 0.52 : 1)));
+
 function shape(x: number, z: number): number {
-  const t = z - SHORE; let h = t > 0 ? 0.072 * t : 0.115 * t;
+  const t = z - SHORE; let h = t > 0 ? 0.072 * t : Math.max(-2.2, 0.115 * t);
   // Cửa vịnh: gờ cát ôm quanh sân trũng, hở về phía biển.
   const bx = x - BAY.x, bz = z - BAY.z, d = Math.hypot(bx, bz);
   h += (0.12 - h) * smooth(4.3, 2.6, d);
@@ -27,8 +32,10 @@ function shape(x: number, z: number): number {
   h += 0.55 * bump(((x + 7) / 2.6) ** 2 + ((z + 0.2) / 1.25) ** 2);    // gờ bật dưới chân cồn
   h -= 0.8 * bump(((x - 12) / 2.8) ** 2 + ((z - 11) / 2.8) ** 2);       // lòng chảo gom viên cát
   h += 0.06 * Math.sin(0.7 * x + 1) * Math.sin(0.55 * z);
-  const sx = Math.abs(x) - 15; if (sx > 0) h += 0.085 * sx * sx;
+  const sx = Math.abs(x) - 15; if (sx > 0) h += 0.085 * sx * sx * smooth(-20, -10, z);   // ra xa thì hai bên cũng là biển
   const sz = z - 20; if (sz > 0) h += 0.1 * sz * sz;
+  h += (ISLE.top - h) * isle(x, z);
+  for (const [a, b] of ISLE.vents) h -= 0.35 * bump(((x - ISLE.x - a) ** 2 + (z - ISLE.z - b) ** 2) / 2.2);   // trũng quanh lỗ phun, viên cát tới gần là tự lăn vào
   return h;
 }
 
@@ -42,6 +49,7 @@ export class Terrain {
     for (const s of [-1, 1]) for (const [ox, oz, r] of [[3.75, -3.35, 1.0], [4.9, -2.6, 0.75], [3.6, -4.5, 0.6]]) {
       const x = BAY.x + s * ox, z = BAY.z + oz; this.rocks.push({ x, z, r, y: this.height(x, z) + r * 0.25 });
     }
+    let y = this.height(ISLE.x, ISLE.z + ISLE.cairn) - 0.25; for (const r of [1.05, 0.82, 0.62, 0.45]) { y += r * 0.88; this.rocks.push({ x: ISLE.x + 0.12 * Math.sin(r * 40), z: ISLE.z + ISLE.cairn, r, y }); y += r * 0.88; }
   }
   // Đào hố: lõm lưới độ cao xuống, thêm một vành cát nhỏ quanh miệng. Lấp hố thì trả về như cũ.
   setHoles(holes: { x: number; z: number }[]) {

@@ -6,9 +6,12 @@
   "m_CamPitch": 0.46,
   "m_CamShake": 0.5, "m_CarryRadius": 0.56,
   "m_CalmSeconds": 60, "m_DrawSeconds": 15, "m_SurgeSeconds": 25, "m_AfterSeconds": 20, "m_WaveSmall": 0.7, "m_WaveMedium": 1.0, "m_WaveBig": 1.45,
-  "m_SurfHeight": 1.5, "m_SurfSeconds": 7, "m_SurfSlant": 0.14, "m_SurfHold": 12,
+  "m_SurfHeight": 1.5, "m_SurfSeconds": 3, "m_SurfSlant": 0.14, "m_SurfHold": 12,
   "m_WallStrength": 0.92, "m_DrySeconds": 40, "m_DigSeconds": 0.9, "m_TunnelRange": 7,
   "m_StickSmall": 0.6, "m_StickMedium": 0.9, "m_StickBig": 1.2, "m_BurstSpeed": 6.5, "m_BurstHit": 3.5, "m_BurstRadius": 0.55,
-  "m_JetLift": 3.5, "m_JetFlow": 0.8, "m_JetMin": 0.3, "m_GlideFall": 1.6,
+  "m_DuckHop": 0.65, "m_Bounce": 0.62, "m_Slide": 0.3, "m_SlideSpeed": 1.8,
+  "m_JetLift": 3.7, "m_JetFlow": 0.8, "m_JetMin": 0.3, "m_GlideFall": 1.6,
+  "m_Melt": 0.023, "m_Hop": 2, "m_HopPump": 1.35, "m_VentLift": 0.86, "m_PlugRadius": 0.6,
+  "m_KiteSink": 0.9, "m_KiteWind": 4.5, "m_KiteTurn": 4.5, "m_KitePop": 8.5,
   "m_HeaveSeconds": 0.7, "m_SnapSeconds": 0.45
 }
